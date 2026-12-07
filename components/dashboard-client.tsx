@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { signOutAction } from "@/app/actions/auth";
+import SocietyManagement, { type SocietyDetails } from "@/components/society-management";
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bell, Building2, CalendarDays,
   ChevronDown, CircleHelp, ClipboardList, CreditCard, FileBarChart,
@@ -35,7 +36,7 @@ export type SocietyRecord = {
   status: "onboarding" | "active" | "suspended" | "archived";
   service_start_date: string | null;
 };
-type DashboardClientProps = { societies: SocietyRecord[] };
+type DashboardClientProps = { societies: SocietyRecord[]; societyDetails: SocietyDetails[] };
 const formatDate = (value: string | null) => value
   ? new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(value))
   : "Not set";
@@ -43,7 +44,7 @@ const statusLabel = (value: SocietyRecord["status"]) => ({
   active: "Active", onboarding: "Onboarding", suspended: "Suspended", archived: "Archived"
 }[value]);
 
-export default function DashboardClient({ societies }: DashboardClientProps) {
+export default function DashboardClient({ societies, societyDetails }: DashboardClientProps) {
   const [active, setActive] = useState("Dashboard");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -93,7 +94,9 @@ export default function DashboardClient({ societies }: DashboardClientProps) {
         </header>
 
         <div className="content">
-          {active !== "Dashboard" ? (
+          {active === "Society Management" || active === "Society Registration" ? (
+            <SocietyManagement societies={societyDetails} />
+          ) : active !== "Dashboard" ? (
             <section className="panel" style={{ padding: 32, minHeight: 360 }}>
               <div className="eyebrow"><span className="live-dot"/> SOCIETY 360 WORKSPACE</div>
               <h1 style={{ marginTop: 12 }}>{active}</h1>
