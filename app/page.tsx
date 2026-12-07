@@ -21,7 +21,7 @@ export default async function HomePage() {
 
   const { data: societyRows, error: societiesError } = await supabase
     .from("societies")
-    .select("id,name,city,state,status,service_start_date")
+    .select("id,name,slug,registration_number,contact_person_name,contact_phone,contact_email,address_line1,address_line2,city,state,postal_code,status,service_start_date,notes")
     .order("created_at", { ascending: false })
     .limit(100);
 
@@ -29,5 +29,5 @@ export default async function HomePage() {
     console.error("Unable to load Society 360 records:", societiesError.message);
   }
 
-  return <DashboardClient societies={(societyRows ?? []) as SocietyRecord[]} />;
+  return <DashboardClient societies={(societyRows ?? []) as SocietyRecord[]} societyDetails={(societyRows ?? []) as any} />;
 }
