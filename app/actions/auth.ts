@@ -31,12 +31,21 @@ export async function signInAction(formData: FormData) {
     .eq("role", "platform_super_admin")
     .maybeSingle();
 
-  if (roleError || !role) {
+  if (roleError) {
     await supabase.auth.signOut();
-    redirect("/login?error=This%20account%20does%20not%20have%20Super%20Admin%20access");
+    redirect("/login?error=Unable%20to%20verify%20account%20permissions");
   }
+  if (role) redirect("/");
 
-  redirect("/");
+  const { data: profile } = await supabase.from("user_profiles").select("account_status")
+    .eq("user_id", userData.user.id).maybeSingle();
+  const { data: membership } = await supabase.from("society_memberships").select("id")
+    .eq("user_id", userData.user.id).eq("status", "active").limit(1).maybeSingle();
+  if (!profile || profile.account_status !== "active" || !membership) {
+    await supabase.auth.signOut();
+    redirect("/login?error=Your%20account%20or%20society%20access%20is%20not%20active");
+  }
+  redirect("/portal");
 }
 
 export async function signOutAction() {
