@@ -1,5 +1,5 @@
 import { redirect } from "next/navigation";
-import DashboardClient from "@/components/dashboard-client";
+import DashboardClient, { type SocietyRecord } from "@/components/dashboard-client";
 import { createClient } from "@/lib/supabase/server";
 
 export const dynamic = "force-dynamic";
@@ -19,5 +19,15 @@ export default async function HomePage() {
 
   if (roleError || !role) redirect("/login?error=Super%20Admin%20access%20required");
 
-  return <DashboardClient />;
+  const { data: societyRows, error: societiesError } = await supabase
+    .from("societies")
+    .select("id,name,city,state,status,service_start_date")
+    .order("created_at", { ascending: false })
+    .limit(100);
+
+  if (societiesError) {
+    console.error("Unable to load Society 360 records:", societiesError.message);
+  }
+
+  return <DashboardClient societies={(societyRows ?? []) as SocietyRecord[]} />;
 }
