@@ -29,5 +29,16 @@ export default async function HomePage() {
     console.error("Unable to load Society 360 records:", societiesError.message);
   }
 
-  return <DashboardClient societies={(societyRows ?? []) as SocietyRecord[]} societyDetails={(societyRows ?? []) as any} />;
+  const [{ data: profiles }, { data: memberships }] = await Promise.all([
+    supabase.from("user_profiles").select("user_id,email,full_name,phone,account_status,created_at").order("created_at",{ascending:false}).limit(500),
+    supabase.from("society_memberships").select("user_id,society_id,role,status,created_at").limit(1000)
+  ]);
+  const societyMap = new Map((societyRows ?? []).map((s:any)=>[s.id,s.name]));
+  const profileMap = new Map((profiles ?? []).map((u:any)=>[u.user_id,u]));
+  const userRows = (memberships ?? []).flatMap((m:any)=>{
+    const profile:any=profileMap.get(m.user_id);
+    if (!profile) return [];
+    return [{user_id:m.user_id,email:profile.email,full_name:profile.full_name,phone:profile.phone,account_status:profile.account_status,society_id:m.society_id,society_name:societyMap.get(m.society_id) ?? "Unknown society",role:m.role,membership_status:m.status,created_at:m.created_at}];
+  });
+  return <DashboardClient societies={(societyRows ?? []) as SocietyRecord[]} societyDetails={(societyRows ?? []) as any} userRows={userRows as any} />;
 }
