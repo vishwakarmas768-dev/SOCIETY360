@@ -93,6 +93,25 @@ export default function DashboardClient({ societies }: DashboardClientProps) {
         </header>
 
         <div className="content">
+          {active !== "Dashboard" ? (
+            <section className="panel" style={{ padding: 32, minHeight: 360 }}>
+              <div className="eyebrow"><span className="live-dot"/> SOCIETY 360 WORKSPACE</div>
+              <h1 style={{ marginTop: 12 }}>{active}</h1>
+              <p style={{ color: "#64748b", marginTop: 8 }}>
+                This section is not connected yet. The current preview includes the Super Admin dashboard and live society summary only.
+              </p>
+              <div style={{ marginTop: 24, padding: 20, border: "1px solid #e2e8f0", borderRadius: 12, background: "#f8fafc" }}>
+                <b>Module setup pending</b>
+                <p style={{ color: "#64748b", marginTop: 6 }}>
+                  No records can be created or changed from this section yet. We will enable the database workflow, permissions and forms before calling this module operational.
+                </p>
+              </div>
+              <button className="primary-button" style={{ marginTop: 24 }} onClick={() => setActive("Dashboard")}>
+                Back to Dashboard
+              </button>
+            </section>
+          ) : (
+          <>
           <div className="welcome-row"><div><div className="eyebrow"><span className="live-dot"/> LIVE PLATFORM OVERVIEW</div><h1>Welcome, Super Admin</h1><p>Live society records from your Society 360° workspace.</p></div><button className="date-button"><CalendarDays size={16}/> 07 December 2026 <ChevronDown size={14}/></button></div>
 
           <div className="stat-grid">
@@ -118,6 +137,8 @@ export default function DashboardClient({ societies }: DashboardClientProps) {
           </article>
           <div className="disclaimer"><AlertCircle size={14}/> Society counts and directory are live database records. Member, finance and service modules will be enabled in later phases.</div>
           <footer><span>© 2026 Society 360°. All rights reserved.</span><span>Built for transparency <span className="footer-heart">◆</span></span></footer>
+          </>
+          )}
         </div>
       </section>
     </main>
