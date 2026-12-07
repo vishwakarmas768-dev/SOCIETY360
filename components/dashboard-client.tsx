@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { signOutAction } from "@/app/actions/auth";
 import SocietyManagement, { type SocietyDetails } from "@/components/society-management";
+import UserManagement, { type UserRow } from "@/components/user-management";
 import {
   Activity, ArrowDownRight, ArrowUpRight, Bell, Building2, CalendarDays,
   ChevronDown, CircleHelp, ClipboardList, CreditCard, FileBarChart,
@@ -36,7 +37,7 @@ export type SocietyRecord = {
   status: "onboarding" | "active" | "suspended" | "archived";
   service_start_date: string | null;
 };
-type DashboardClientProps = { societies: SocietyRecord[]; societyDetails: SocietyDetails[] };
+type DashboardClientProps = { societies: SocietyRecord[]; societyDetails: SocietyDetails[]; userRows: UserRow[] };
 const formatDate = (value: string | null) => value
   ? new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(value))
   : "Not set";
@@ -44,7 +45,7 @@ const statusLabel = (value: SocietyRecord["status"]) => ({
   active: "Active", onboarding: "Onboarding", suspended: "Suspended", archived: "Archived"
 }[value]);
 
-export default function DashboardClient({ societies, societyDetails }: DashboardClientProps) {
+export default function DashboardClient({ societies, societyDetails, userRows }: DashboardClientProps) {
   const [active, setActive] = useState("Dashboard");
   const [mobileOpen, setMobileOpen] = useState(false);
   const [query, setQuery] = useState("");
