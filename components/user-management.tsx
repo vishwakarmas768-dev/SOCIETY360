@@ -25,6 +25,18 @@ function InviteForm({ societies, onCancel }: { societies: SocietyOption[]; onCan
   </form>;
 }
 
+function AccessControlForm({ user }: { user: UserRow }) {
+  const [state, action, pending] = useActionState(updateUserAccessAction, {} as UserActionState);
+  return <form action={action} style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
+    <input type="hidden" name="user_id" value={user.user_id}/><input type="hidden" name="society_id" value={user.society_id}/>
+    <select name="membership_status" defaultValue={user.membership_status} aria-label="Membership status" style={{padding:7,border:"1px solid #cbd5e1",borderRadius:7}}><option value="invited">Invited</option><option value="active">Active</option><option value="suspended">Suspended</option></select>
+    <select name="account_status" defaultValue={user.account_status} aria-label="Account status" style={{padding:7,border:"1px solid #cbd5e1",borderRadius:7}}><option value="active">Active account</option><option value="suspended">Suspend account</option></select>
+    <button className="row-more" title="Update access" aria-label="Update access" type="submit" disabled={pending}><RefreshCw size={15}/></button>
+    {state.error && <small role="alert" style={{color:"#b91c1c"}}>{state.error}</small>}
+    {state.success && <small role="status" style={{color:"#047857"}}>{state.success}</small>}
+  </form>;
+}
+
 export default function UserManagement({ users, societies }: { users:UserRow[]; societies:SocietyOption[] }) {
   const [showInvite,setShowInvite]=useState(false);
   const [query,setQuery]=useState("");
@@ -48,12 +60,7 @@ export default function UserManagement({ users, societies }: { users:UserRow[]; 
         <label style={{display:"flex",alignItems:"center",gap:8,border:"1px solid #cbd5e1",borderRadius:8,padding:"8px 10px"}}><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search user, email, society..." style={{border:0,outline:0,minWidth:220}}/></label>
       </div>
       <div style={{overflowX:"auto"}}><table><thead><tr><th>User</th><th>Society</th><th>Role</th><th>Membership</th><th>Account</th><th>Access Control</th></tr></thead><tbody>
-      {filtered.map(u=><tr key={u.user_id+u.society_id}><td><b>{u.full_name||"—"}</b><br/><small>{u.email||u.phone||"—"}</small></td><td>{u.society_name}</td><td>{u.role.replaceAll("_"," ")}</td><td>{u.membership_status}</td><td>{u.account_status}</td><td><form action={updateUserAccessAction} style={{display:"flex",gap:6,alignItems:"center",flexWrap:"wrap"}}>
-        <input type="hidden" name="user_id" value={u.user_id}/><input type="hidden" name="society_id" value={u.society_id}/>
-        <select name="membership_status" defaultValue={u.membership_status} aria-label="Membership status" style={{padding:7,border:"1px solid #cbd5e1",borderRadius:7}}><option value="invited">Invited</option><option value="active">Active</option><option value="suspended">Suspended</option></select>
-        <select name="account_status" defaultValue={u.account_status} aria-label="Account status" style={{padding:7,border:"1px solid #cbd5e1",borderRadius:7}}><option value="active">Active account</option><option value="suspended">Suspend account</option></select>
-        <button className="row-more" title="Update access" aria-label="Update access" type="submit"><RefreshCw size={15}/></button>
-      </form></td></tr>)}
+      {filtered.map(u=><tr key={u.user_id+u.society_id}><td><b>{u.full_name||"—"}</b><br/><small>{u.email||u.phone||"—"}</small></td><td>{u.society_name}</td><td>{u.role.replaceAll("_"," ")}</td><td>{u.membership_status}</td><td>{u.account_status}</td><td><AccessControlForm user={u}/></td></tr>)}
       </tbody></table>{filtered.length===0&&<div className="empty-state"><UserRound size={22}/><p>{users.length===0?"No users assigned yet. Create the first invitation.":"No users match your search."}</p></div>}</div>
     </section>
     <p style={{fontSize:12,color:"#64748b",marginTop:12}}>Super Admin can invite users. Society assignment is recorded per membership. Account suspension blocks authentication; membership suspension removes access to that society.</p>
