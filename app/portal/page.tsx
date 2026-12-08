@@ -37,7 +37,8 @@ export default async function SocietyPortalPage({ searchParams }: { searchParams
   const roleFor = (id: string) => memberships.find(m => m.society_id === id)?.role ?? "member";
   const totalDue = (bills ?? []).filter(b => b.status !== "paid").reduce((sum, b) => sum + Number(b.amount), 0);
   const activeSociety = societies?.[0];
-  const metadataName = typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name.trim() : "";\n  const displayName = profile.full_name?.trim() || metadataName || "Member";
+  const metadataName = typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name.trim() : "";
+  const displayName = profile.full_name?.trim() || metadataName || "Member";
   return <main style={{ minHeight: "100vh", background: "#f4f7fb", padding: "24px 16px 56px", color: "#17345f" }}>
     <header style={{ maxWidth: 1120, margin: "0 auto 24px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
       <div><b style={{ fontSize: 24 }}>society<span style={{ color: "#0d9488" }}>360°</span></b><p style={muted}>MEMBER WORKSPACE</p></div>
