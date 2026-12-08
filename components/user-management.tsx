@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState, useState } from "react";
-import { createSocietyUserAction, updateUserAccessAction, type UserActionState } from "@/app/actions/users";
+import { createSocietyUserAction, updateUserAccessAction, setTemporaryPasswordAction, type UserActionState } from "@/app/actions/users";
 import { Plus, Search, Mail, ShieldCheck, Users, UserRound, RefreshCw } from "lucide-react";
 
 type SocietyOption = { id:string; name:string };
@@ -20,9 +20,27 @@ function InviteForm({ societies, onCancel }: { societies: SocietyOption[]; onCan
       <label className="field">Assign Society *<select name="society_id" required defaultValue=""><option value="" disabled>Select society</option>{societies.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
       <label className="field">Role *<select name="role" defaultValue="member"><option value="society_admin">Society Admin</option><option value="committee_member">Committee Member</option><option value="member">Member</option></select></label>
     </div>
-    <p style={{fontSize:12,color:"#64748b",marginTop:12}}>An invitation email will be sent. The user creates their own password through the secure invitation link.</p>
+    <p style={{fontSize:12,color:"#64748b",marginTop:12}}>An invitation email will be sent. Super Admin can also generate a unique temporary password from the user list if needed.</p>
     <div style={{display:"flex",gap:10,marginTop:18}}><button className="primary-button" type="submit" disabled={pending || societies.length===0}><Mail size={15}/>{pending?"Sending...":"Send Invitation"}</button><button type="button" onClick={onCancel} className="secondary-button">Cancel</button></div>
   </form>;
+}
+
+function TemporaryPasswordControl({ user }: { user: UserRow }) {
+  const [state, action, pending] = useActionState(setTemporaryPasswordAction, {} as UserActionState);
+  return <div style={{display:"grid",gap:5,marginTop:6}}>
+    <form action={action}>
+      <input type="hidden" name="user_id" value={user.user_id}/>
+      <button className="secondary-button" type="submit" disabled={pending} style={{fontSize:11,padding:"6px 9px"}}>
+        {pending ? "Generating..." : "Set Temporary Password"}
+      </button>
+    </form>
+    {state.error && <small role="alert" style={{color:"#b91c1c"}}>{state.error}</small>}
+    {state.temporaryPassword && <div style={{padding:8,background:"#ecfdf5",borderRadius:7,fontSize:11}}>
+      <b>Temporary password (copy now):</b><br/>
+      <code style={{userSelect:"all",fontSize:12}}>{state.temporaryPassword}</code>
+      <p style={{marginTop:4,color:"#047857"}}>Share privately. User should change it after login.</p>
+    </div>}
+  </div>;
 }
 
 function AccessControlForm({ user }: { user: UserRow }) {
@@ -60,7 +78,7 @@ export default function UserManagement({ users, societies }: { users:UserRow[]; 
         <label style={{display:"flex",alignItems:"center",gap:8,border:"1px solid #cbd5e1",borderRadius:8,padding:"8px 10px"}}><Search size={15}/><input value={query} onChange={e=>setQuery(e.target.value)} placeholder="Search user, email, society..." style={{border:0,outline:0,minWidth:220}}/></label>
       </div>
       <div style={{overflowX:"auto"}}><table><thead><tr><th>User</th><th>Society</th><th>Role</th><th>Membership</th><th>Account</th><th>Access Control</th></tr></thead><tbody>
-      {filtered.map(u=><tr key={u.user_id+u.society_id}><td><b>{u.full_name||"—"}</b><br/><small>{u.email||u.phone||"—"}</small></td><td>{u.society_name}</td><td>{u.role.replaceAll("_"," ")}</td><td>{u.membership_status}</td><td>{u.account_status}</td><td><AccessControlForm user={u}/></td></tr>)}
+      {filtered.map(u=><tr key={u.user_id+u.society_id}><td><b>{u.full_name||"—"}</b><br/><small>{u.email||u.phone||"—"}</small></td><td>{u.society_name}</td><td>{u.role.replaceAll("_"," ")}</td><td>{u.membership_status}</td><td>{u.account_status}</td><td><AccessControlForm user={u}/><TemporaryPasswordControl user={u}/></td></tr>)}
       </tbody></table>{filtered.length===0&&<div className="empty-state"><UserRound size={22}/><p>{users.length===0?"No users assigned yet. Create the first invitation.":"No users match your search."}</p></div>}</div>
     </section>
     <p style={{fontSize:12,color:"#64748b",marginTop:12}}>Super Admin can invite users. Society assignment is recorded per membership. Account suspension blocks authentication; membership suspension removes access to that society.</p>
