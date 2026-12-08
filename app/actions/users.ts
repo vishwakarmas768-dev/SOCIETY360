@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { createClient } from "@/lib/supabase/server";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+import { randomBytes } from "node:crypto";
 
-export type UserActionState = { error?: string; success?: string };
+export type UserActionState = { error?: string; success?: string; temporaryPassword?: string };
 
 async function requireSuperAdmin() {
   const supabase = await createClient();
@@ -98,5 +99,33 @@ export async function updateUserAccessAction(_prev: UserActionState, form: FormD
     return { success: "User access updated." };
   } catch (e) {
     return { error: e instanceof Error ? e.message : "Unable to update user access." };
+  }
+}
+
+
+export async function setTemporaryPasswordAction(_prev: UserActionState, form: FormData): Promise<UserActionState> {
+  const auth = await requireSuperAdmin();
+  if ("error" in auth) return { error: auth.error };
+  const userId = val(form, "user_id");
+  if (!userId) return { error: "User not found." };
+  try {
+    const admin = adminClient();
+    const temporaryPassword = `S360@${randomBytes(9).toString("base64url")}9a`;
+    const { error } = await admin.auth.admin.updateUserById(userId, {
+      password: temporaryPassword,
+      email_confirm: true
+    });
+    if (error) return { error: error.message };
+    await admin.from("audit_logs").insert({
+      actor_user_id: auth.user.id,
+      action: "user.temporary_password_set",
+      entity_type: "user",
+      entity_id: userId,
+      details: { password_reset: true }
+    });
+    revalidatePath("/");
+    return { success: "Temporary password generated. Share it securely and ask the user to change it after signing in.", temporaryPassword };
+  } catch (e) {
+    return { error: e instanceof Error ? e.message : "Unable to set temporary password." };
   }
 }
