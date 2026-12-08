@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { signOutAction } from "@/app/actions/auth";
-import { submitComplaint, uploadMemberDocument } from "@/app/actions/portal";
+import { submitComplaint, uploadMemberDocument, updateMemberProfile } from "@/app/actions/portal";
 
 export const dynamic = "force-dynamic";
 
@@ -37,7 +37,7 @@ export default async function SocietyPortalPage({ searchParams }: { searchParams
   const roleFor = (id: string) => memberships.find(m => m.society_id === id)?.role ?? "member";
   const totalDue = (bills ?? []).filter(b => b.status !== "paid").reduce((sum, b) => sum + Number(b.amount), 0);
   const activeSociety = societies?.[0];
-  const displayName = profile.full_name && !["test", "demo", "user"].includes(profile.full_name.trim().toLowerCase()) ? profile.full_name : (user.email || "Member");
+  const metadataName = typeof user.user_metadata?.full_name === "string" ? user.user_metadata.full_name.trim() : "";\n  const displayName = profile.full_name?.trim() || metadataName || "Member";
   return <main style={{ minHeight: "100vh", background: "#f4f7fb", padding: "24px 16px 56px", color: "#17345f" }}>
     <header style={{ maxWidth: 1120, margin: "0 auto 24px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
       <div><b style={{ fontSize: 24 }}>society<span style={{ color: "#0d9488" }}>360°</span></b><p style={muted}>MEMBER WORKSPACE</p></div>
@@ -72,7 +72,7 @@ export default async function SocietyPortalPage({ searchParams }: { searchParams
       </form>
       {!complaints?.length ? <p style={muted}>You have not submitted any complaints yet.</p> : complaints.map(c=><article key={c.id} style={{ borderTop: "1px solid #edf2f7", padding: "12px 0" }}><div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}><strong>{c.subject}</strong><b style={{ color: c.status === "resolved" ? "#047857" : "#b45309", fontSize: 12 }}>{c.status.replaceAll("_"," ")}</b></div><p style={muted}>{c.category} · {date(c.created_at)}</p>{c.admin_response && <p style={{ marginTop: 6, fontSize: 13 }}>Response: {c.admin_response}</p>}</article>)}</section>
 
-      <section style={card}><h2 style={heading}>My Profile & Documents</h2><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 12 }}><div><p style={muted}>Full name</p><b>{displayName}</b></div><div><p style={muted}>Email</p><b>{profile.email || user.email}</b></div><div><p style={muted}>Phone</p><b>{profile.phone || "Not provided"}</b></div></div><h3 style={{ margin: "20px 0 8px", fontWeight: 700 }}>Upload a document</h3>
+      <section style={card}><h2 style={heading}>My Profile & Documents</h2><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 12 }}><div><p style={muted}>Full name</p><b>{displayName}</b></div><div><p style={muted}>Email</p><b>{profile.email || user.email}</b></div><div><p style={muted}>Phone</p><b>{profile.phone || "Not provided"}</b></div></div><h3 style={{ margin: "20px 0 8px", fontWeight: 700 }}>Update profile</h3><form action={updateMemberProfile} style={{ display: "grid", gap: 10, maxWidth: 680, marginBottom: 20 }}><label style={muted}>Full name<input name="full_name" required minLength={2} maxLength={100} defaultValue={displayName === "Member" ? "" : displayName} placeholder="Enter your full name" style={{ display: "block", width: "100%", padding: 11, border: "1px solid #cbd5e1", borderRadius: 8, marginTop: 5 }}/></label><label style={muted}>Mobile number<input name="phone" type="tel" maxLength={20} defaultValue={profile.phone || ""} placeholder="Enter your mobile number" style={{ display: "block", width: "100%", padding: 11, border: "1px solid #cbd5e1", borderRadius: 8, marginTop: 5 }}/></label><button style={{ justifySelf: "start", background: "#17375d", color: "white", border: 0, borderRadius: 8, padding: "11px 18px", fontWeight: 700 }}>Save profile</button></form><h3 style={{ margin: "20px 0 8px", fontWeight: 700 }}>Upload a document</h3>
         <form action={uploadMemberDocument} encType="multipart/form-data" style={{ display: "grid", gap: 10, maxWidth: 680, marginBottom: 18 }}>
           <label style={muted}>Society<select name="society_id" required style={{ display: "block", width: "100%", padding: 11, border: "1px solid #cbd5e1", borderRadius: 8, marginTop: 5 }}>{(societies ?? []).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
           <label style={muted}>Document name<input name="document_name" required maxLength={120} placeholder="e.g. Address proof" style={{ display: "block", width: "100%", padding: 11, border: "1px solid #cbd5e1", borderRadius: 8, marginTop: 5 }}/></label>
