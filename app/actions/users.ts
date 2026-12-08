@@ -68,7 +68,7 @@ export async function createSocietyUserAction(_prev: UserActionState, form: Form
   }
 }
 
-export async function updateUserAccessAction(form: FormData): Promise<UserActionState> {
+export async function updateUserAccessAction(_prev: UserActionState, form: FormData): Promise<UserActionState> {
   const auth = await requireSuperAdmin();
   if ("error" in auth) return { error: auth.error };
   const userId = val(form,"user_id");
