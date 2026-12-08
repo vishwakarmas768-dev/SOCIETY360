@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { signOutAction } from "@/app/actions/auth";
-import { submitComplaint } from "@/app/actions/portal";
+import { submitComplaint, uploadMemberDocument } from "@/app/actions/portal";
 
 export const dynamic = "force-dynamic";
 
@@ -29,7 +29,7 @@ export default async function SocietyPortalPage({ searchParams }: { searchParams
     supabase.from("maintenance_payments").select("id,bill_id,amount,payment_date,payment_method,transaction_reference").order("payment_date", { ascending: false }).limit(50),
     supabase.from("society_financial_entries").select("id,society_id,entry_type,entry_date,category,description,amount").in("society_id", ids).order("entry_date", { ascending: false }).limit(50),
     supabase.from("society_complaints").select("id,society_id,subject,category,status,admin_response,created_at").eq("raised_by", user.id).order("created_at", { ascending: false }).limit(30),
-    supabase.from("member_documents").select("id,document_name,document_type,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(30)
+    supabase.from("member_documents").select("id,society_id,document_name,document_type,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(30)
   ]);
 
   const societyMap = new Map((societies ?? []).map(s => [s.id, s.name]));
@@ -37,15 +37,16 @@ export default async function SocietyPortalPage({ searchParams }: { searchParams
   const roleFor = (id: string) => memberships.find(m => m.society_id === id)?.role ?? "member";
   const totalDue = (bills ?? []).filter(b => b.status !== "paid").reduce((sum, b) => sum + Number(b.amount), 0);
   const activeSociety = societies?.[0];
+  const displayName = profile.full_name && !["test", "demo", "user"].includes(profile.full_name.trim().toLowerCase()) ? profile.full_name : (user.email || "Member");
   return <main style={{ minHeight: "100vh", background: "#f4f7fb", padding: "24px 16px 56px", color: "#17345f" }}>
     <header style={{ maxWidth: 1120, margin: "0 auto 24px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
       <div><b style={{ fontSize: 24 }}>society<span style={{ color: "#0d9488" }}>360°</span></b><p style={muted}>MEMBER WORKSPACE</p></div>
-      <div style={{ display: "flex", gap: 14, alignItems: "center" }}><span style={{ fontSize: 13 }}>{profile.full_name || user.email}</span><form action={signOutAction}><button style={{ padding: "9px 14px", border: "1px solid #cbd5e1", borderRadius: 8, background: "white" }}>Sign out</button></form></div>
+      <div style={{ display: "flex", gap: 14, alignItems: "center" }}><span style={{ fontSize: 13 }}>{displayName}</span><form action={signOutAction}><button style={{ padding: "9px 14px", border: "1px solid #cbd5e1", borderRadius: 8, background: "white" }}>Sign out</button></form></div>
     </header>
     <div style={{ maxWidth: 1120, margin: "0 auto", display: "grid", gap: 18 }}>
       {params.error && <div style={{ ...card, color: "#b91c1c" }}>{decodeURIComponent(params.error)}</div>}
       {params.success && <div style={{ ...card, color: "#047857" }}>{decodeURIComponent(params.success)}</div>}
-      <section style={card}><p style={{ color: "#0d9488", fontSize: 11, letterSpacing: 2, fontWeight: 800 }}>YOUR SOCIETY ACCESS</p><h1 style={{ fontSize: 29, margin: "8px 0" }}>Welcome, {profile.full_name || user.email}</h1><p style={muted}>Your access is limited to the society or societies assigned to your account.</p>
+      <section style={card}><p style={{ color: "#0d9488", fontSize: 11, letterSpacing: 2, fontWeight: 800 }}>YOUR SOCIETY ACCESS</p><h1 style={{ fontSize: 29, margin: "8px 0" }}>Welcome, {displayName}</h1><p style={muted}>Your access is limited to the society or societies assigned to your account.</p>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(210px,1fr))", gap: 12, marginTop: 18 }}>
           <div style={{ background: "#f8fafc", padding: 15, borderRadius: 10 }}><div style={muted}>Outstanding bills</div><strong style={{ fontSize: 22 }}>{money(totalDue)}</strong></div>
           <div style={{ background: "#f8fafc", padding: 15, borderRadius: 10 }}><div style={muted}>Active societies</div><strong style={{ fontSize: 22 }}>{societies?.length ?? 0}</strong></div>
@@ -71,7 +72,15 @@ export default async function SocietyPortalPage({ searchParams }: { searchParams
       </form>
       {!complaints?.length ? <p style={muted}>You have not submitted any complaints yet.</p> : complaints.map(c=><article key={c.id} style={{ borderTop: "1px solid #edf2f7", padding: "12px 0" }}><div style={{ display: "flex", justifyContent: "space-between", gap: 10 }}><strong>{c.subject}</strong><b style={{ color: c.status === "resolved" ? "#047857" : "#b45309", fontSize: 12 }}>{c.status.replaceAll("_"," ")}</b></div><p style={muted}>{c.category} · {date(c.created_at)}</p>{c.admin_response && <p style={{ marginTop: 6, fontSize: 13 }}>Response: {c.admin_response}</p>}</article>)}</section>
 
-      <section style={card}><h2 style={heading}>My Profile & Documents</h2><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 12 }}><div><p style={muted}>Full name</p><b>{profile.full_name || "Not provided"}</b></div><div><p style={muted}>Email</p><b>{profile.email || user.email}</b></div><div><p style={muted}>Phone</p><b>{profile.phone || "Not provided"}</b></div></div><h3 style={{ margin: "20px 0 8px", fontWeight: 700 }}>My uploaded documents</h3>{!documents?.length ? <p style={muted}>No documents have been uploaded to your profile yet.</p> : documents.map(d=><p key={d.id} style={{ padding: 8, borderTop: "1px solid #edf2f7", fontSize: 13 }}>{d.document_name} · {d.document_type || "Document"} · {date(d.created_at)}</p>)}</section>
+      <section style={card}><h2 style={heading}>My Profile & Documents</h2><div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 12 }}><div><p style={muted}>Full name</p><b>{displayName}</b></div><div><p style={muted}>Email</p><b>{profile.email || user.email}</b></div><div><p style={muted}>Phone</p><b>{profile.phone || "Not provided"}</b></div></div><h3 style={{ margin: "20px 0 8px", fontWeight: 700 }}>Upload a document</h3>
+        <form action={uploadMemberDocument} encType="multipart/form-data" style={{ display: "grid", gap: 10, maxWidth: 680, marginBottom: 18 }}>
+          <label style={muted}>Society<select name="society_id" required style={{ display: "block", width: "100%", padding: 11, border: "1px solid #cbd5e1", borderRadius: 8, marginTop: 5 }}>{(societies ?? []).map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select></label>
+          <label style={muted}>Document name<input name="document_name" required maxLength={120} placeholder="e.g. Address proof" style={{ display: "block", width: "100%", padding: 11, border: "1px solid #cbd5e1", borderRadius: 8, marginTop: 5 }}/></label>
+          <label style={muted}>Document type<select name="document_type" style={{ display: "block", width: "100%", padding: 11, border: "1px solid #cbd5e1", borderRadius: 8, marginTop: 5 }}>{["Address proof","Identity proof","Ownership proof","Other"].map(x=><option key={x}>{x}</option>)}</select></label>
+          <label style={muted}>Choose file (PDF, JPG, PNG · max 10MB)<input name="document" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required style={{ display: "block", width: "100%", padding: 10, border: "1px solid #cbd5e1", borderRadius: 8, marginTop: 5 }}/></label>
+          <button style={{ justifySelf: "start", background: "#17375d", color: "white", border: 0, borderRadius: 8, padding: "11px 18px", fontWeight: 700 }}>Upload document</button>
+        </form>
+        <h3 style={{ margin: "20px 0 8px", fontWeight: 700 }}>My uploaded documents</h3>{!documents?.length ? <p style={muted}>No documents have been uploaded to your profile yet.</p> : documents.map(d=><p key={d.id} style={{ padding: 8, borderTop: "1px solid #edf2f7", fontSize: 13 }}><a href={`/portal/documents/${d.id}`} style={{ color: "#0f766e", fontWeight: 700 }}>{d.document_name} · Download</a> · {d.document_type || "Document"} · {date(d.created_at)}</p>)}</section>
       <p style={{ textAlign: "center", ...muted }}>Society 360° · Your data is protected by society-level and member-level access controls.</p>
     </div>
   </main>;
