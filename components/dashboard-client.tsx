@@ -97,6 +97,8 @@ export default function DashboardClient({ societies, societyDetails, userRows }:
         <div className="content">
           {active === "Society Management" || active === "Society Registration" ? (
             <SocietyManagement societies={societyDetails} />
+          ) : active === "User Management" ? (
+            <UserManagement users={userRows} societies={societies.map(({ id, name }) => ({ id, name }))} />
           ) : active !== "Dashboard" ? (
             <section className="panel" style={{ padding: 32, minHeight: 360 }}>
               <div className="eyebrow"><span className="live-dot"/> SOCIETY 360 WORKSPACE</div>
