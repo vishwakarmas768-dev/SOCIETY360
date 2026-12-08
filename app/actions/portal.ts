@@ -61,3 +61,20 @@ export async function uploadMemberDocument(formData: FormData) {
   revalidatePath("/portal");
   redirect("/portal?success=Document%20uploaded%20successfully");
 }
+
+
+export async function updateMemberProfile(formData: FormData) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+
+  const fullName = String(formData.get("full_name") ?? "").trim().replace(/\\s+/g, " ");
+  const phone = String(formData.get("phone") ?? "").trim();
+  if (fullName.length < 2 || fullName.length > 100) redirect("/portal?error=Please%20enter%20your%20full%20name");
+  if (phone && !/^[+0-9()\\-\\s]{7,20}$/.test(phone)) redirect("/portal?error=Please%20enter%20a%20valid%20mobile%20number");
+
+  const { error } = await supabase.from("user_profiles").upsert({ user_id: user.id, full_name: fullName, email: user.email, phone: phone || null, updated_at: new Date().toISOString() }, { onConflict: "user_id" });
+  if (error) redirect("/portal?error=Unable%20to%20update%20profile");
+  revalidatePath("/portal");
+  redirect("/portal?success=Profile%20updated%20successfully");
+}
