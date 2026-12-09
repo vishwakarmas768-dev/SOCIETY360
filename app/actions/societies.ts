@@ -27,7 +27,7 @@ export async function saveSocietyAction(_prev: SocietyFormState, form: FormData)
   const postalCode = value(form, "postal_code");
   const status = value(form, "status") || "onboarding";
   if (!name) return { error: "Society name is required." };
-  if (email && !/^[^\s@]+@[^\s@]+\\.[^\s@]+$/.test(email)) {
+  if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     return { error: "Please enter a valid contact email address." };
   }
   if (phone && !/^[6-9]\d{9}$/.test(phone)) {
