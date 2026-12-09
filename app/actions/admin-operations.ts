@@ -149,12 +149,22 @@ export async function saveEmployeeAttendance(formData: FormData) {
   const employee_id = String(formData.get("employee_id") ?? "");
   const attendance_date = String(formData.get("attendance_date") ?? "");
   const attendance_status = String(formData.get("attendance_status") ?? "");
-  const { data: employee } = await supabase.from("society_employees").select("id,society_id").eq("id", employee_id).maybeSingle();
-  if (!employee || !/^\d{4}-\d{2}-\d{2}$/.test(attendance_date) || !["present","absent","half_day","leave","holiday"].includes(attendance_status)) throw new Error("Invalid employee attendance details.");
-  const { data, error } = await supabase.from("society_employee_attendance").upsert({ society_id: employee.society_id, employee_id, attendance_date, attendance_status, check_in: String(formData.get("check_in") ?? "") || null, check_out: String(formData.get("check_out") ?? "") || null, remarks: String(formData.get("remarks") ?? "").trim() || null, marked_by: user.id, updated_at: new Date().toISOString() }, { onConflict: "employee_id,attendance_date" }).select("id").single();
+  const checkInInput = String(formData.get("check_in") ?? "");
+  const checkOutInput = String(formData.get("check_out") ?? "");
+  const remarks = String(formData.get("remarks") ?? "").trim();
+  if (!employee_id || !new RegExp("^[0-9]{4}-[0-9]{2}-[0-9]{2}$").test(attendance_date) ||
+      !["present","absent","half_day","leave","holiday"].includes(attendance_status) ||
+      (checkInInput && !new RegExp("^(?:[01][0-9]|2[0-3]):[0-5][0-9]$").test(checkInInput)) ||
+      (checkOutInput && !new RegExp("^(?:[01][0-9]|2[0-3]):[0-5][0-9]$").test(checkOutInput)) ||
+      (checkInInput && checkOutInput && checkOutInput <= checkInInput) || remarks.length > 250) {
+    throw new Error("Invalid attendance details. Check date, time, status and remarks.");
+  }
+  const { error } = await supabase.rpc("save_society_employee_attendance", {
+    p_employee_id: employee_id, p_attendance_date: attendance_date,
+    p_attendance_status: attendance_status, p_check_in: checkInInput || null,
+    p_check_out: checkOutInput || null, p_remarks: remarks || null, p_actor: user.id
+  });
   if (error) throw new Error(error.message);
-  const { error: auditError } = await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"save_employee_attendance", entity_type:"society_employee_attendance", entity_id:data.id, details:{ society_id:employee.society_id, employee_id, attendance_date, attendance_status } });
-  if (auditError) throw new Error("Attendance saved, but audit logging failed: " + auditError.message);
   revalidatePath("/admin/operations");
 }
 
