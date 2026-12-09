@@ -27,25 +27,17 @@ export async function createApprovalRequest(formData: FormData) {
 }
 
 export async function decideApproval(formData: FormData) {
-  const { supabase, user } = await requireSuperAdmin();
+  const { supabase } = await requireSuperAdmin();
   const id = String(formData.get("approval_id") ?? "");
   const decision = String(formData.get("decision") ?? "");
   const note = String(formData.get("decision_note") ?? "").trim();
   if (!id || !["approved","rejected"].includes(decision)) throw new Error("Invalid approval decision.");
-  const { data: approval, error: readError } = await supabase.from("society_approvals").select("id,society_id,request_type,title,amount,status").eq("id", id).single();
-  if (readError || !approval) throw new Error("Approval request not found.");
-  if (approval.status !== "pending") throw new Error("This request has already been decided.");
-  const { error } = await supabase.from("society_approvals").update({ status: decision, decision_by: user.id, decision_note: note || null, decided_at: new Date().toISOString() }).eq("id", id).eq("status", "pending");
+  const { error } = await supabase.rpc("decide_society_expense_approval", {
+    p_approval_id: id,
+    p_decision: decision,
+    p_decision_note: note || null
+  });
   if (error) throw new Error(error.message);
-  if (decision === "approved" && approval.request_type === "expense") {
-    const title = String(approval.title ?? "");
-    const split = title.indexOf(":");
-    const category = split > -1 ? title.slice(0, split).trim() : "Approved expense";
-    const description = split > -1 ? title.slice(split + 1).trim() : title;
-    const { error: financeError } = await supabase.from("society_financial_entries").insert({ society_id: approval.society_id, entry_type: "expense", entry_date: new Date().toISOString().slice(0,10), category, description, amount: approval.amount, reference_number: "APR-" + approval.id });
-    if (financeError) throw new Error("Approval saved, but finance entry failed: " + financeError.message);
-  }
-  await supabase.from("audit_logs").insert({ actor_user_id: user.id, action: decision + "_approval", entity_type: "society_approval", entity_id: id, details: { decision_note: note } });
   revalidatePath("/admin/operations");
 }
 
