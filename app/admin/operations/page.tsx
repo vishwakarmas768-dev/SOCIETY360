@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import type { ReactNode } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminRecord } from "@/app/actions/admin-operations";
 import { createApprovalRequest, decideApproval, createIncomeEntry } from "@/app/actions/finance-approvals";
@@ -23,7 +24,7 @@ const styles = {
   muted: { color: "#75859a", fontSize: 13 },
   pill: { display: "inline-block", background: "#e8f5f3", color: "#087d72", padding: "4px 9px", borderRadius: 20, fontSize: 11, fontWeight: 700 as const }
 };
-function DataTable({ title, rows, columns, empty }: { title: string; rows: Row[]; columns: { key: string; label: string; render?: (value: unknown, row: Row) => string }[]; empty: string }) {
+function DataTable({ title, rows, columns, empty }: { title: string; rows: Row[]; columns: { key: string; label: string; render?: (value: unknown, row: Row) => ReactNode }[]; empty: string }) {
   return <section style={{ ...styles.card, marginBottom: 18, overflowX: "auto" }}>
     <h2 style={styles.section}>{title} <span style={styles.muted}>({rows.length})</span></h2>
     <table style={styles.table}><thead><tr>{columns.map(c => <th style={styles.th} key={c.key}>{c.label}</th>)}</tr></thead>
