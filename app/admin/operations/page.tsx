@@ -1,0 +1,94 @@
+import { redirect } from "next/navigation";
+import { createClient } from "@/lib/supabase/server";
+
+export const dynamic = "force-dynamic";
+
+type Row = Record<string, unknown>;
+const money = (value: unknown) => new Intl.NumberFormat("en-IN", { style: "currency", currency: "INR", maximumFractionDigits: 0 }).format(Number(value ?? 0));
+const date = (value: unknown) => value ? new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "short", year: "numeric" }).format(new Date(String(value))) : "—";
+const styles = {
+  page: { minHeight: "100vh", background: "#f4f7fb", color: "#152943", padding: "32px 4vw", fontFamily: "Arial, sans-serif" },
+  wrap: { maxWidth: 1440, margin: "0 auto" },
+  header: { display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, flexWrap: "wrap" as const, marginBottom: 26 },
+  card: { background: "#fff", border: "1px solid #e4eaf1", borderRadius: 14, padding: 20, boxShadow: "0 3px 14px rgba(20,45,75,.04)" },
+  grid: { display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(190px,1fr))", gap: 14, marginBottom: 22 },
+  title: { fontSize: 13, color: "#687b91", marginBottom: 10 },
+  value: { fontSize: 27, fontWeight: 750 as const, color: "#173b65" },
+  section: { fontSize: 18, margin: "0 0 14px", color: "#173b65" },
+  table: { width: "100%", borderCollapse: "collapse" as const, fontSize: 13 },
+  th: { textAlign: "left" as const, color: "#718198", fontSize: 11, letterSpacing: ".05em", padding: "11px 10px", borderBottom: "1px solid #e8edf3" },
+  td: { padding: "12px 10px", borderBottom: "1px solid #edf1f5", verticalAlign: "top" as const },
+  muted: { color: "#75859a", fontSize: 13 },
+  pill: { display: "inline-block", background: "#e8f5f3", color: "#087d72", padding: "4px 9px", borderRadius: 20, fontSize: 11, fontWeight: 700 as const }
+};
+function DataTable({ title, rows, columns, empty }: { title: string; rows: Row[]; columns: { key: string; label: string; render?: (value: unknown, row: Row) => string }[]; empty: string }) {
+  return <section style={{ ...styles.card, marginBottom: 18, overflowX: "auto" }}>
+    <h2 style={styles.section}>{title} <span style={styles.muted}>({rows.length})</span></h2>
+    <table style={styles.table}><thead><tr>{columns.map(c => <th style={styles.th} key={c.key}>{c.label}</th>)}</tr></thead>
+      <tbody>{rows.length ? rows.map((row, i) => <tr key={String(row.id ?? i)}>{columns.map(c => <td style={styles.td} key={c.key}>{c.render ? c.render(row[c.key], row) : String(row[c.key] ?? "—")}</td>)}</tr>) : <tr><td style={styles.td} colSpan={columns.length}><span style={styles.muted}>{empty}</span></td></tr>}</tbody>
+    </table>
+  </section>;
+}
+
+export default async function OperationsConsole() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const { data: role } = await supabase.from("user_roles").select("role").eq("user_id", user.id).eq("role", "platform_super_admin").maybeSingle();
+  if (!role) redirect("/");
+
+  const [societies, units, residents, vendors, requests, employees, approvals, notices, bills, payments, finances, budgets, subscriptions, documents, logs] = await Promise.all([
+    supabase.from("societies").select("id,name,status,city,state").order("name"),
+    supabase.from("society_units").select("id,society_id,unit_number,building_name,unit_type,occupancy_status,area_sqft").order("unit_number").limit(100),
+    supabase.from("society_residents").select("id,society_id,full_name,flat_number,phone,email,status").order("full_name").limit(100),
+    supabase.from("society_vendors").select("id,society_id,vendor_name,service_category,contact_person,phone,status,contract_end").order("vendor_name").limit(100),
+    supabase.from("society_service_requests").select("id,society_id,request_number,title,category,priority,status,due_date,created_at").order("created_at",{ascending:false}).limit(100),
+    supabase.from("society_employees").select("id,society_id,full_name,employee_code,designation,phone,status,monthly_salary").order("full_name").limit(100),
+    supabase.from("society_approvals").select("id,society_id,request_type,title,amount,status,created_at").order("created_at",{ascending:false}).limit(100),
+    supabase.from("society_notices").select("id,society_id,title,published_at,created_at").order("created_at",{ascending:false}).limit(100),
+    supabase.from("maintenance_bills").select("id,society_id,bill_number,billing_month,amount,status,due_date").order("billing_month",{ascending:false}).limit(100),
+    supabase.from("maintenance_payments").select("id,society_id,bill_id,amount,payment_date,payment_method,transaction_reference").order("payment_date",{ascending:false}).limit(100),
+    supabase.from("society_financial_entries").select("id,society_id,entry_type,entry_date,category,description,amount,reference_number").order("entry_date",{ascending:false}).limit(100),
+    supabase.from("society_budgets").select("id,society_id,financial_year,category,budget_amount").order("financial_year",{ascending:false}).limit(100),
+    supabase.from("society_subscriptions").select("id,society_id,plan_name,billing_cycle,base_amount,commission_rate,start_date,end_date,status").order("created_at",{ascending:false}).limit(100),
+    supabase.from("society_documents").select("id,society_id,document_name,document_type,visibility,created_at").order("created_at",{ascending:false}).limit(100),
+    supabase.from("audit_logs").select("id,action,entity_type,entity_id,created_at").order("created_at",{ascending:false}).limit(50)
+  ]);
+  const list = (r: {data: Row[] | null; error: {message:string} | null}, name: string) => {
+    if (r.error) console.error("Operations query failed:", name, r.error.message);
+    return r.data ?? [];
+  };
+  const s=list(societies,"societies"), u=list(units,"units"), res=list(residents,"residents"), ven=list(vendors,"vendors"), req=list(requests,"requests"), emp=list(employees,"employees"), app=list(approvals,"approvals"), not=list(notices,"notices"), bil=list(bills,"bills"), pay=list(payments,"payments"), fin=list(finances,"finances"), bud=list(budgets,"budgets"), sub=list(subscriptions,"subscriptions"), docs=list(documents,"documents"), audit=list(logs,"audit");
+  const societyName = (id: unknown) => s.find(x => x.id === id)?.name ?? "Society";
+  const openReq = req.filter(x => !["resolved","closed","completed"].includes(String(x.status).toLowerCase())).length;
+  const pendingApprovals = app.filter(x => String(x.status).toLowerCase() === "pending").length;
+  const totalIncome = fin.filter(x => x.entry_type === "income").reduce((a,x)=>a+Number(x.amount ?? 0),0);
+  const totalExpense = fin.filter(x => x.entry_type === "expense").reduce((a,x)=>a+Number(x.amount ?? 0),0);
+  const errors = [societies,units,residents,vendors,requests,employees,approvals,notices,bills,payments,finances,budgets,subscriptions,documents,logs].filter(x=>x.error).length;
+
+  return <main style={styles.page}><div style={styles.wrap}>
+    <header style={styles.header}><div><div style={{color:"#0b968a",fontWeight:700,fontSize:12,letterSpacing:".12em"}}>SOCIETY 360° · PLATFORM OPERATIONS</div><h1 style={{fontSize:30,margin:"8px 0"}}>Operations Console</h1><p style={styles.muted}>Live database overview · Read-only monitoring · Super Admin access</p></div><a href="/" style={{color:"#0b8078",fontWeight:700,textDecoration:"none"}}>← Back to Dashboard</a></header>
+    <div style={styles.grid}>
+      {[["Societies",s.length],["Units",u.length],["Residents",res.length],["Vendors",ven.length],["Open service requests",openReq],["Pending approvals",pendingApprovals],["Employees",emp.length],["Published notices",not.length]].map(([label,value])=><article style={styles.card} key={String(label)}><div style={styles.title}>{label}</div><div style={styles.value}>{value}</div></article>)}
+      <article style={styles.card}><div style={styles.title}>Recorded income</div><div style={styles.value}>{money(totalIncome)}</div></article>
+      <article style={styles.card}><div style={styles.title}>Recorded expenses</div><div style={styles.value}>{money(totalExpense)}</div></article>
+    </div>
+    {errors>0 && <p style={{...styles.muted,marginBottom:18}}>Some tables could not be loaded ({errors}). Please review server logs before enabling write workflows.</p>}
+    <DataTable title="Society Directory" rows={s} columns={[{key:"name",label:"SOCIETY"},{key:"city",label:"CITY"},{key:"state",label:"STATE"},{key:"status",label:"STATUS",render:v=>String(v??"—").toUpperCase()}]} empty="No societies registered yet."/>
+    <DataTable title="Units & Flats" rows={u} columns={[{key:"unit_number",label:"UNIT"},{key:"building_name",label:"BUILDING"},{key:"unit_type",label:"TYPE"},{key:"occupancy_status",label:"OCCUPANCY"},{key:"area_sqft",label:"AREA (SQ FT)"},{key:"society_id",label:"SOCIETY",render:v=>societyName(v)}]} empty="No unit records yet."/>
+    <DataTable title="Residents" rows={res} columns={[{key:"full_name",label:"RESIDENT"},{key:"flat_number",label:"FLAT"},{key:"phone",label:"PHONE"},{key:"email",label:"EMAIL"},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>societyName(v)}]} empty="No residents registered yet."/>
+    <DataTable title="Vendors" rows={ven} columns={[{key:"vendor_name",label:"VENDOR"},{key:"service_category",label:"SERVICE"},{key:"contact_person",label:"CONTACT"},{key:"phone",label:"PHONE"},{key:"contract_end",label:"CONTRACT END",render:date},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>societyName(v)}]} empty="No vendors registered yet."/>
+    <DataTable title="Service Requests & Complaints" rows={req} columns={[{key:"request_number",label:"REQUEST #"},{key:"title",label:"SUBJECT"},{key:"category",label:"CATEGORY"},{key:"priority",label:"PRIORITY"},{key:"status",label:"STATUS"},{key:"due_date",label:"DUE DATE",render:date},{key:"society_id",label:"SOCIETY",render:v=>societyName(v)}]} empty="No service requests yet."/>
+    <DataTable title="Society Employees" rows={emp} columns={[{key:"full_name",label:"EMPLOYEE"},{key:"employee_code",label:"EMPLOYEE CODE"},{key:"designation",label:"DESIGNATION"},{key:"phone",label:"PHONE"},{key:"monthly_salary",label:"MONTHLY SALARY",render:money},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>societyName(v)}]} empty="No employee records yet."/>
+    <DataTable title="Approvals" rows={app} columns={[{key:"title",label:"REQUEST"},{key:"request_type",label:"TYPE"},{key:"amount",label:"AMOUNT",render:money},{key:"status",label:"STATUS"},{key:"created_at",label:"RAISED ON",render:date},{key:"society_id",label:"SOCIETY",render:v=>societyName(v)}]} empty="No approvals raised yet."/>
+    <DataTable title="Maintenance Bills" rows={bil} columns={[{key:"bill_number",label:"BILL #"},{key:"billing_month",label:"BILL MONTH",render:date},{key:"amount",label:"AMOUNT",render:money},{key:"status",label:"STATUS"},{key:"due_date",label:"DUE DATE",render:date},{key:"society_id",label:"SOCIETY",render:v=>societyName(v)}]} empty="No maintenance bills yet."/>
+    <DataTable title="Maintenance Payments" rows={pay} columns={[{key:"payment_date",label:"PAYMENT DATE",render:date},{key:"amount",label:"AMOUNT",render:money},{key:"payment_method",label:"METHOD"},{key:"transaction_reference",label:"REFERENCE"},{key:"society_id",label:"SOCIETY",render:v=>societyName(v)}]} empty="No payment records yet. Payment gateway is not connected."/>
+    <DataTable title="Income & Expenses" rows={fin} columns={[{key:"entry_date",label:"DATE",render:date},{key:"entry_type",label:"TYPE",render:v=>String(v??"").toUpperCase()},{key:"category",label:"CATEGORY"},{key:"description",label:"DESCRIPTION"},{key:"amount",label:"AMOUNT",render:money},{key:"reference_number",label:"REFERENCE"},{key:"society_id",label:"SOCIETY",render:v=>societyName(v)}]} empty="No financial entries yet."/>
+    <DataTable title="Budgets" rows={bud} columns={[{key:"financial_year",label:"FINANCIAL YEAR"},{key:"category",label:"CATEGORY"},{key:"budget_amount",label:"BUDGET",render:money},{key:"society_id",label:"SOCIETY",render:v=>societyName(v)}]} empty="No budgets configured yet."/>
+    <DataTable title="Subscriptions & Commission" rows={sub} columns={[{key:"plan_name",label:"PLAN"},{key:"billing_cycle",label:"BILLING CYCLE"},{key:"base_amount",label:"BASE AMOUNT",render:money},{key:"commission_rate",label:"COMMISSION",render:v=>String(v??0)+"%"},{key:"start_date",label:"START",render:date},{key:"end_date",label:"END",render:date},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>societyName(v)}]} empty="No subscription agreements yet."/>
+    <DataTable title="Notices" rows={not} columns={[{key:"title",label:"NOTICE"},{key:"published_at",label:"PUBLISHED",render:date},{key:"society_id",label:"SOCIETY",render:v=>societyName(v)}]} empty="No notices published yet."/>
+    <DataTable title="Society Documents" rows={docs} columns={[{key:"document_name",label:"DOCUMENT"},{key:"document_type",label:"TYPE"},{key:"visibility",label:"VISIBILITY"},{key:"created_at",label:"UPLOADED",render:date},{key:"society_id",label:"SOCIETY",render:v=>societyName(v)}]} empty="No society documents uploaded yet."/>
+    <DataTable title="Audit Trail" rows={audit} columns={[{key:"created_at",label:"DATE",render:date},{key:"action",label:"ACTION"},{key:"entity_type",label:"ENTITY"},{key:"entity_id",label:"ENTITY ID"}]} empty="No audit events recorded yet."/>
+    <footer style={{...styles.muted,textAlign:"center",padding:"18px 0"}}>Society 360° · All records are read-only in this console until role-specific write approvals are enabled.</footer>
+  </div></main>;
+}
