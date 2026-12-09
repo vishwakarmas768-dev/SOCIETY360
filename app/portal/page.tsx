@@ -22,14 +22,15 @@ export default async function SocietyPortalPage({ searchParams }: { searchParams
   const { data: memberships } = await supabase.from("society_memberships").select("id,society_id,role,status").eq("user_id", user.id).eq("status", "active");
   if (!memberships?.length) { await supabase.auth.signOut(); redirect("/login?error=No%20active%20society%20assignment"); }
   const ids = memberships.map(m => m.society_id);
-  const [{ data: societies }, { data: notices }, { data: bills }, { data: payments }, { data: finances }, { data: complaints }, { data: documents }] = await Promise.all([
+  const [{ data: societies }, { data: notices }, { data: bills }, { data: payments }, { data: finances }, { data: complaints }, { data: documents }, { data: societyDocuments }] = await Promise.all([
     supabase.from("societies").select("id,name,city,state").in("id", ids),
     supabase.from("society_notices").select("id,society_id,title,body,published_at,created_at").in("society_id", ids).order("published_at", { ascending: false }).limit(20),
     supabase.from("maintenance_bills").select("id,society_id,membership_id,bill_number,billing_month,description,amount,due_date,status").in("membership_id", memberships.map(m => m.id)).order("billing_month", { ascending: false }).limit(30),
     supabase.from("maintenance_payments").select("id,bill_id,amount,payment_date,payment_method,transaction_reference").order("payment_date", { ascending: false }).limit(50),
     supabase.from("society_financial_entries").select("id,society_id,entry_type,entry_date,category,description,amount").in("society_id", ids).order("entry_date", { ascending: false }).limit(50),
     supabase.from("society_complaints").select("id,society_id,subject,category,status,admin_response,created_at").eq("raised_by", user.id).order("created_at", { ascending: false }).limit(30),
-    supabase.from("member_documents").select("id,society_id,document_name,document_type,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(30)
+    supabase.from("member_documents").select("id,society_id,document_name,document_type,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(30),
+    supabase.from("society_documents").select("id,society_id,document_name,document_type,created_at").in("society_id", ids).eq("visibility", "members").order("created_at", { ascending: false }).limit(50)
   ]);
 
   const societyMap = new Map((societies ?? []).map(s => [s.id, s.name]));
@@ -81,7 +82,7 @@ export default async function SocietyPortalPage({ searchParams }: { searchParams
           <label style={muted}>Choose file (PDF, JPG, PNG · max 10MB)<input name="document" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required style={{ display: "block", width: "100%", padding: 10, border: "1px solid #cbd5e1", borderRadius: 8, marginTop: 5 }}/></label>
           <button style={{ justifySelf: "start", background: "#17375d", color: "white", border: 0, borderRadius: 8, padding: "11px 18px", fontWeight: 700 }}>Upload document</button>
         </form>
-        <h3 style={{ margin: "20px 0 8px", fontWeight: 700 }}>My uploaded documents</h3>{!documents?.length ? <p style={muted}>No documents have been uploaded to your profile yet.</p> : documents.map(d=><p key={d.id} style={{ padding: 8, borderTop: "1px solid #edf2f7", fontSize: 13 }}><a href={`/portal/documents/${d.id}`} style={{ color: "#0f766e", fontWeight: 700 }}>{d.document_name} · Download</a> · {d.document_type || "Document"} · {date(d.created_at)}</p>)}</section>
+        <h3 style={{ margin: "20px 0 8px", fontWeight: 700 }}>My uploaded documents</h3>{!documents?.length ? <p style={muted}>No documents have been uploaded to your profile yet.</p> : documents.map(d=><p key={d.id} style={{ padding: 8, borderTop: "1px solid #edf2f7", fontSize: 13 }}><a href={`/portal/documents/${d.id}`} style={{ color: "#0f766e", fontWeight: 700 }}>{d.document_name} · Download</a> · {d.document_type || "Document"} · {date(d.created_at)}</p>)}<h3 style={{ margin: "20px 0 8px", fontWeight: 700 }}>Society documents & circulars</h3>{!societyDocuments?.length ? <p style={muted}>No society documents have been published yet.</p> : societyDocuments.map(d=><p key={d.id} style={{ padding: 8, borderTop: "1px solid #edf2f7", fontSize: 13 }}><a href={`/portal/society-documents/${d.id}`} style={{ color: "#0f766e", fontWeight: 700 }}>{d.document_name} · Download</a> · {d.document_type || "Document"} · {date(d.created_at)} · {societyMap.get(d.society_id)}</p>)}</section>
       <p style={{ textAlign: "center", ...muted }}>Society 360° · Your data is protected by society-level and member-level access controls.</p>
     </div>
   </main>;
