@@ -56,6 +56,15 @@ export async function createAdminRecord(formData: FormData) {
 
   const { data, error } = await supabase.from(table).insert(payload).select("id").single();
   if (error) throw new Error(error.message);
+  if (kind === "notice") {
+    const { data: members, error: memberError } = await supabase.from("society_memberships").select("user_id").eq("society_id", society_id).eq("status", "active");
+    if (memberError) throw new Error("Notice published, but member notification list could not be loaded: " + memberError.message);
+    const recipients = [...new Set((members ?? []).map(m => m.user_id).filter(Boolean))];
+    if (recipients.length) {
+      const { error: notificationError } = await supabase.from("society_notifications").insert(recipients.map(recipient_user_id => ({ society_id, recipient_user_id, title: String(payload.title), body: String(payload.body), channel: "in_app", status: "unread" })));
+      if (notificationError) throw new Error("Notice published, but notifications could not be created: " + notificationError.message);
+    }
+  }
   await supabase.from("audit_logs").insert({ actor_user_id: user.id, action: "create", entity_type: entity, entity_id: data.id, details: { society_id, source: "platform_operations_console" } });
   revalidatePath("/admin/operations");
   revalidatePath("/");
