@@ -22,7 +22,7 @@ export default async function SocietyPortalPage({ searchParams }: { searchParams
   const { data: memberships } = await supabase.from("society_memberships").select("id,society_id,role,status").eq("user_id", user.id).eq("status", "active");
   if (!memberships?.length) { await supabase.auth.signOut(); redirect("/login?error=No%20active%20society%20assignment"); }
   const ids = memberships.map(m => m.society_id);
-  const [{ data: societies }, { data: notices }, { data: bills }, { data: payments }, { data: finances }, { data: complaints }, { data: documents }, { data: societyDocuments }] = await Promise.all([
+  const [{ data: societies }, { data: notices }, { data: bills }, { data: payments }, { data: finances }, { data: complaints }, { data: documents }, { data: societyDocuments }, { data: notifications }] = await Promise.all([
     supabase.from("societies").select("id,name,city,state").in("id", ids),
     supabase.from("society_notices").select("id,society_id,title,body,published_at,created_at").in("society_id", ids).order("published_at", { ascending: false }).limit(20),
     supabase.from("maintenance_bills").select("id,society_id,membership_id,bill_number,billing_month,description,amount,due_date,status").in("membership_id", memberships.map(m => m.id)).order("billing_month", { ascending: false }).limit(30),
@@ -30,7 +30,8 @@ export default async function SocietyPortalPage({ searchParams }: { searchParams
     supabase.from("society_financial_entries").select("id,society_id,entry_type,entry_date,category,description,amount").in("society_id", ids).order("entry_date", { ascending: false }).limit(50),
     supabase.from("society_complaints").select("id,society_id,subject,category,status,admin_response,created_at").eq("raised_by", user.id).order("created_at", { ascending: false }).limit(30),
     supabase.from("member_documents").select("id,society_id,document_name,document_type,created_at").eq("user_id", user.id).order("created_at", { ascending: false }).limit(30),
-    supabase.from("society_documents").select("id,society_id,document_name,document_type,created_at").in("society_id", ids).eq("visibility", "members").order("created_at", { ascending: false }).limit(50)
+    supabase.from("society_documents").select("id,society_id,document_name,document_type,created_at").in("society_id", ids).eq("visibility", "members").order("created_at", { ascending: false }).limit(50),
+    supabase.from("society_notifications").select("id,society_id,title,body,status,created_at,read_at").eq("recipient_user_id", user.id).order("created_at", { ascending: false }).limit(30)
   ]);
 
   const societyMap = new Map((societies ?? []).map(s => [s.id, s.name]));
@@ -57,6 +58,7 @@ export default async function SocietyPortalPage({ searchParams }: { searchParams
         <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 18 }}>{(societies ?? []).map(s => <span key={s.id} style={{ background: "#e8f4f3", color: "#0f766e", padding: "7px 11px", borderRadius: 20, fontSize: 12 }}>{s.name} · {roleFor(s.id).replaceAll("_", " ")}</span>)}</div>
       </section>
 
+      <section style={card}><h2 style={heading}>My Notifications</h2>{!notifications?.length ? <p style={muted}>No notifications yet.</p> : notifications.map(n=><article key={n.id} style={{padding:"12px 0",borderBottom:"1px solid #edf2f7"}}><div style={{display:"flex",justifyContent:"space-between",gap:10}}><strong>{n.title}</strong><span style={{...muted,color:n.status==="unread"?"#0f766e":"#64748b"}}>{String(n.status).replaceAll("_"," ")}</span></div><p style={{fontSize:14,marginTop:6,whiteSpace:"pre-wrap"}}>{n.body}</p><small style={muted}>{societyMap.get(n.society_id) ?? "Society"} · {date(n.created_at)}</small></article>)}</section>
       <section style={card}><h2 style={heading}>Maintenance Bills</h2>{!bills?.length ? <p style={muted}>No maintenance bills have been issued yet.</p> : <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}><thead><tr>{["Bill No.","Society","Month","Amount","Due date","Status"].map(x=><th key={x} style={{ textAlign: "left", padding: 10, background: "#f8fafc" }}>{x}</th>)}</tr></thead><tbody>{bills.map(b=><tr key={b.id}>{[b.bill_number,societyMap.get(b.society_id) ?? "Society",date(b.billing_month),money(b.amount),date(b.due_date),b.status.replaceAll("_"," ")].map((x,i)=><td key={i} style={{ padding: 10, borderBottom: "1px solid #edf2f7" }}>{x}</td>)}</tr>)}</tbody></table></div>}</section>
 
       <section style={card}><h2 style={heading}>Payment History</h2>{!payments?.length ? <p style={muted}>No payment records available yet.</p> : <div style={{ overflowX: "auto" }}><table style={{ width: "100%", borderCollapse: "collapse", fontSize: 13 }}><thead><tr>{["Date","Bill No.","Amount","Method","Reference"].map(x=><th key={x} style={{ textAlign: "left", padding: 10, background: "#f8fafc" }}>{x}</th>)}</tr></thead><tbody>{payments.filter(p=>billMap.has(p.bill_id)).map(p=><tr key={p.id}>{[date(p.payment_date),billMap.get(p.bill_id) ?? "—",money(p.amount),p.payment_method ?? "—",p.transaction_reference ?? "—"].map((x,i)=><td key={i} style={{ padding: 10, borderBottom: "1px solid #edf2f7" }}>{x}</td>)}</tr>)}</tbody></table></div>}</section>
