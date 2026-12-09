@@ -75,6 +75,10 @@ export default async function OperationsConsole() {
   const societyName = (id: unknown): string => String(s.find(x => x.id === id)?.name ?? "Society");
   const openReq = req.filter(x => !["resolved","closed","completed"].includes(String(x.status).toLowerCase())).length;
   const pendingApprovals = app.filter(x => String(x.status).toLowerCase() === "pending").length;
+  const todayDate = new Date();
+  const vendorExpiry = ven.filter(x => String(x.status).toLowerCase() === "active" && x.contract_end).map(x => ({...x, daysLeft: Math.ceil((new Date(String(x.contract_end)+"T00:00:00").getTime()-new Date(todayDate.getFullYear(),todayDate.getMonth(),todayDate.getDate()).getTime())/86400000)}));
+  const expiredVendorContracts = vendorExpiry.filter(x => x.daysLeft < 0).length;
+  const expiringVendorContracts = vendorExpiry.filter(x => x.daysLeft >= 0 && x.daysLeft <= 30).length;
   const totalIncome = (financeMonthRows ?? []).reduce((sum,x)=>sum+Number(x.income??0),0);
   const totalExpense = (financeMonthRows ?? []).reduce((sum,x)=>sum+Number(x.expense??0),0);
   const financeMonths = (financeMonthRows ?? []).map(x=>({id:String(x.society_id)+"-"+String(x.month),month:String(x.month).slice(0,7),income:Number(x.income??0),expense:Number(x.expense??0),net:Number(x.income??0)-Number(x.expense??0),count:Number(x.entry_count??0),society_id:String(x.society_id)}));
@@ -92,6 +96,8 @@ export default async function OperationsConsole() {
       {[["Societies",s.length],["Units",u.length],["Residents",res.length],["Vendors",ven.length],["Open service requests",openReq],["Pending approvals",pendingApprovals],["Employees",emp.length],["Published notices",not.length]].map(([label,value])=><article style={styles.card} key={String(label)}><div style={styles.title}>{label}</div><div style={styles.value}>{value}</div></article>)}
       <article style={styles.card}><div style={styles.title}>Recorded income</div><div style={styles.value}>{money(totalIncome)}</div></article>
       <article style={styles.card}><div style={styles.title}>Recorded expenses</div><div style={styles.value}>{money(totalExpense)}</div></article>
+      <article style={styles.card}><div style={styles.title}>Expired vendor contracts</div><div style={{...styles.value,color:expiredVendorContracts?"#b42318":"#173b65"}}>{expiredVendorContracts}</div></article>
+      <article style={styles.card}><div style={styles.title}>Contracts expiring in 30 days</div><div style={{...styles.value,color:expiringVendorContracts?"#b7791f":"#173b65"}}>{expiringVendorContracts}</div></article>
     </div>
     {errors>0 && <p style={{...styles.muted,marginBottom:18}}>Some tables could not be loaded ({errors}). Please review server logs before enabling write workflows.</p>}
     <section style={{ ...styles.card, marginBottom: 18 }}>
