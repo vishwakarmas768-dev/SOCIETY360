@@ -1,8 +1,8 @@
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminRecord, decideApproval, updateComplaintStatus } from "@/app/actions/admin-operations";
-import { createApprovalRequest, decideApproval, createIncomeEntry, createMonthlyMaintenanceBills, recordMaintenancePayment, updateServiceRequestStatus } from "@/app/actions/finance-approvals";
+import { createAdminRecord, updateComplaintStatus } from "@/app/actions/admin-operations";
+import { createApprovalRequest, decideApproval, createIncomeEntry, createMonthlyMaintenanceBills, recordMaintenancePayment, updateServiceRequestStatus, linkResidentAccount } from "@/app/actions/finance-approvals";
 
 export const dynamic = "force-dynamic";
 
@@ -43,7 +43,7 @@ export default async function OperationsConsole() {
   const [societies, units, residents, vendors, requests, employees, approvals, notices, bills, payments, finances, budgets, subscriptions, documents, logs] = await Promise.all([
     supabase.from("societies").select("id,name,status,city,state").order("name"),
     supabase.from("society_units").select("id,society_id,unit_number,building_name,unit_type,occupancy_status,area_sqft").order("unit_number").limit(100),
-    supabase.from("society_residents").select("id,society_id,full_name,flat_number,phone,email,status").order("full_name").limit(100),
+    supabase.from("society_residents").select("id,society_id,user_id,full_name,flat_number,phone,email,status").order("full_name").limit(100),
     supabase.from("society_vendors").select("id,society_id,vendor_name,service_category,contact_person,phone,status,contract_end").order("vendor_name").limit(100),
     supabase.from("society_service_requests").select("id,society_id,request_number,title,category,priority,status,due_date,created_at").order("created_at",{ascending:false}).limit(100),
     supabase.from("society_employees").select("id,society_id,full_name,employee_code,designation,phone,status,monthly_salary").order("full_name").limit(100),
@@ -115,6 +115,14 @@ export default async function OperationsConsole() {
           <input name="phone" placeholder="Phone" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
           <input name="email" type="email" placeholder="Email" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
           <button type="submit" disabled={s.length===0} style={{padding:10,border:0,borderRadius:8,background:"#123b62",color:"#fff",fontWeight:700}}>Save Resident</button>
+        </form>
+        <form action={linkResidentAccount} style={{border:"1px solid #e4eaf1",borderRadius:12,padding:14,display:"grid",gap:9}}>
+          <b style={{fontSize:14,color:"#173b65"}}>Link Resident to Verified Login</b>
+          <select name="resident_id" required defaultValue="" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}>
+            <option value="" disabled>Select Resident *</option>{res.filter(x=>!x.user_id).map(x=><option key={String(x.id)} value={String(x.id)}>{String(x.full_name)} · Flat {String(x.flat_number)} · {societyName(x.society_id)}</option>)}
+          </select>
+          <input name="email" type="email" required placeholder="Registered & verified login email" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <button type="submit" disabled={res.filter(x=>!x.user_id).length===0} style={{padding:10,border:0,borderRadius:8,background:"#087d72",color:"#fff",fontWeight:700}}>Link Account</button>
         </form>
         <form action={createIncomeEntry} style={{border:"1px solid #e4eaf1",borderRadius:12,padding:14,display:"grid",gap:9}}>
           <b style={{fontSize:14,color:"#173b65"}}>Record Society Income</b>
