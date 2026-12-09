@@ -74,15 +74,12 @@ export async function createSocietySubscription(formData: FormData) {
       commission_rate < 0 || commission_rate > 100 || !["trial","active","past_due","cancelled"].includes(status)) {
     throw new Error("Enter valid subscription details, dates, amount, billing cycle and commission rate (0–100%).");
   }
-  const { data, error } = await supabase.from("society_subscriptions").insert({
-    society_id, plan_name, billing_cycle, base_amount, commission_rate, start_date, end_date, status, notes
-  }).select("id").single();
-  if (error) throw new Error(error.message);
-  const { error: auditError } = await supabase.from("audit_logs").insert({
-    actor_user_id: user.id, action: "create_society_subscription", entity_type: "society_subscription",
-    entity_id: data.id, details: { society_id, plan_name, billing_cycle, base_amount, commission_rate, status }
+  const { error } = await supabase.rpc("create_society_subscription_with_audit", {
+    p_society_id: society_id, p_plan_name: plan_name, p_billing_cycle: billing_cycle,
+    p_base_amount: base_amount, p_commission_rate: commission_rate, p_start_date: start_date,
+    p_end_date: end_date, p_status: status, p_notes: notes
   });
-  if (auditError) throw new Error(auditError.message);
+  if (error) throw new Error(error.message);
   revalidatePath("/admin/operations");
   revalidatePath("/");
 }
