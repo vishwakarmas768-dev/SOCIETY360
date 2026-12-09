@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminRecord, updateComplaintStatus, uploadSocietyDocument, saveEmployeeAttendance, createEmployeePayroll, updateEmployeePayrollStatus, generateOverdueMaintenanceReminders } from "@/app/actions/admin-operations";
-import { createApprovalRequest, decideApproval, createIncomeEntry, createMonthlyMaintenanceBills, recordMaintenancePayment, updateServiceRequestStatus, linkResidentAccount } from "@/app/actions/finance-approvals";
+import { createApprovalRequest, decideApproval, createIncomeEntry, createMonthlyMaintenanceBills, recordMaintenancePayment, updateServiceRequestStatus, linkResidentAccount, createSocietySubscription } from "@/app/actions/finance-approvals";
 
 export const dynamic = "force-dynamic";
 
@@ -265,6 +265,22 @@ export default async function OperationsConsole() {
     <DataTable title="Month-wise Financial Summary" rows={financeMonths} columns={[{key:"month",label:"MONTH"},{key:"income",label:"INCOME",render:money},{key:"expense",label:"EXPENSE",render:money},{key:"net",label:"NET BALANCE",render:money},{key:"count",label:"ENTRIES"}]} empty="No financial entries available for monthly summary."/>
     <DataTable title="Income & Expenses" rows={fin} columns={[{key:"entry_date",label:"DATE",render:date},{key:"entry_type",label:"TYPE",render:v=>String(v??"").toUpperCase()},{key:"category",label:"CATEGORY"},{key:"description",label:"DESCRIPTION"},{key:"amount",label:"AMOUNT",render:money},{key:"reference_number",label:"REFERENCE"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No financial entries yet."/>
     <DataTable title="Budgets" rows={bud} columns={[{key:"financial_year",label:"FINANCIAL YEAR"},{key:"category",label:"CATEGORY"},{key:"budget_amount",label:"BUDGET",render:money},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No budgets configured yet."/>
+    <section style={{...styles.card,marginBottom:18}}>
+      <h2 style={styles.section}>Create Society Subscription & Commission Agreement</h2>
+      <p style={{...styles.muted,marginBottom:14}}>Record the agreed plan, billing period and commission. The commission base must be explicitly defined in the signed agreement; this form records the agreed rate and base amount only.</p>
+      <form action={createSocietySubscription} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:10,alignItems:"end"}}>
+        <label style={styles.muted}>Society<select name="society_id" required defaultValue="" style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}><option value="">Select society</option>{s.map(x=><option key={String(x.id)} value={String(x.id)}>{String(x.name)}</option>)}</select></label>
+        <label style={styles.muted}>Plan name<input name="plan_name" required maxLength={80} placeholder="Complete Society Management" style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}/></label>
+        <label style={styles.muted}>Billing cycle<select name="billing_cycle" defaultValue="annual" style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}><option value="monthly">Monthly</option><option value="quarterly">Quarterly</option><option value="annual">Annual</option></select></label>
+        <label style={styles.muted}>Agreed base amount (₹)<input name="base_amount" type="number" min="0" step="0.01" required defaultValue="0" style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}/></label>
+        <label style={styles.muted}>Commission rate (%)<input name="commission_rate" type="number" min="0" max="100" step="0.01" required defaultValue="15" style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}/></label>
+        <label style={styles.muted}>Start date<input name="start_date" type="date" required style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}/></label>
+        <label style={styles.muted}>End date (optional)<input name="end_date" type="date" style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}/></label>
+        <label style={styles.muted}>Status<select name="status" defaultValue="active" style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}><option value="trial">Trial</option><option value="active">Active</option><option value="past_due">Past due</option><option value="cancelled">Cancelled</option></select></label>
+        <label style={{...styles.muted,gridColumn:"1 / -1"}}>Agreement notes<input name="notes" maxLength={1000} placeholder="Define commission calculation base / approved agreement reference" style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}/></label>
+        <button type="submit" disabled={s.length===0} style={{padding:10,background:"#173b65",color:"#fff",border:0,borderRadius:7,fontWeight:700}}>Save Subscription</button>
+      </form>
+    </section>
     <DataTable title="Subscriptions & Commission" rows={sub} columns={[{key:"plan_name",label:"PLAN"},{key:"billing_cycle",label:"BILLING CYCLE"},{key:"base_amount",label:"BASE AMOUNT",render:money},{key:"commission_rate",label:"COMMISSION",render:v=>String(v??0)+"%"},{key:"start_date",label:"START",render:date},{key:"end_date",label:"END",render:date},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No subscription agreements yet."/>
     <DataTable title="Notices" rows={not} columns={[{key:"title",label:"NOTICE"},{key:"published_at",label:"PUBLISHED",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No notices published yet."/>
     <section style={{...styles.card,marginBottom:18}}>
