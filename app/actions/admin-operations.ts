@@ -21,7 +21,13 @@ export async function createAdminRecord(formData: FormData) {
     const unit_number = String(formData.get("unit_number") ?? "").trim();
     if (!unit_number) throw new Error("Unit number is required.");
     table = "society_units"; entity = "society_unit";
-    payload = { society_id, unit_number, building_name: String(formData.get("building_name") ?? "").trim() || null, floor_number: Number(formData.get("floor_number") ?? 0), unit_type: String(formData.get("unit_type") ?? "residential"), area_sqft: Number(formData.get("area_sqft") ?? 0), occupancy_status: String(formData.get("occupancy_status") ?? "occupied") };
+    payload = { society_id, unit_number, building_name: String(formData.get("building_name") ?? "").trim() || null, floor_number: String(formData.get("floor_number") ?? "").trim() || null, unit_type: String(formData.get("unit_type") ?? "residential"), area_sqft: Number(formData.get("area_sqft") ?? 0), occupancy_status: String(formData.get("occupancy_status") ?? "occupied") };
+  } else if (kind === "resident") {
+    const full_name = String(formData.get("full_name") ?? "").trim();
+    const flat_number = String(formData.get("flat_number") ?? "").trim();
+    if (!full_name || !flat_number) throw new Error("Resident name and flat number are required.");
+    table = "society_residents"; entity = "society_resident";
+    payload = { society_id, full_name, flat_number, phone: String(formData.get("phone") ?? "").trim() || null, email: String(formData.get("email") ?? "").trim() || null, status: "active", created_by: user.id };
   } else if (kind === "vendor") {
     const vendor_name = String(formData.get("vendor_name") ?? "").trim();
     if (!vendor_name) throw new Error("Vendor name is required.");
