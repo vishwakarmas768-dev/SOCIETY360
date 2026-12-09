@@ -91,7 +91,7 @@ export default function DashboardClient({ societies, societyDetails, userRows }:
       <section className="main-area">
         <header className="topbar">
           <div className="topbar-left"><button className="menu-toggle" onClick={() => setMobileOpen(true)} aria-label="Open menu"><Menu/></button><div className="breadcrumb">Workspace <span>/</span> <b>{active}</b></div></div>
-          <div className="topbar-actions"><div className="search-box"><Search size={16}/><input aria-label="Search" placeholder="Search anything..." /></div><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18}/><i/></button><div className="top-divider"/><div className="admin-menu"><div className="profile-avatar">SA</div><span><b>Super Admin</b><small>Administrator</small></span><form action={signOutAction}><button className="logout-button" type="submit" aria-label="Sign out"><LogOut size={16}/></button></form></div></div>
+          <div className="topbar-actions"><a href="/admin/operations" style={{ color: "#0f766e", fontWeight: 700, fontSize: 13, textDecoration: "none", whiteSpace: "nowrap" }}>Operations Console ↗</a><div className="search-box"><Search size={16}/><input aria-label="Search" placeholder="Search anything..." /></div><button className="icon-button notification-button" aria-label="Notifications"><Bell size={18}/><i/></button><div className="top-divider"/><div className="admin-menu"><div className="profile-avatar">SA</div><span><b>Super Admin</b><small>Administrator</small></span><form action={signOutAction}><button className="logout-button" type="submit" aria-label="Sign out"><LogOut size={16}/></button></form></div></div>
         </header>
 
         <div className="content">
