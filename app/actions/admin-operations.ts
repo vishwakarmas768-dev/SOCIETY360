@@ -153,7 +153,7 @@ export async function createEmployeePayroll(formData: FormData) {
   if (!role) throw new Error("Platform Super Admin permission required.");
   const employee_id = String(formData.get("employee_id") ?? "");
   const payrollMonthInput = String(formData.get("payroll_month") ?? "");
-  const payroll_month = /^\\d{4}-\\d{2}$/.test(payrollMonthInput) ? payrollMonthInput + "-01" : payrollMonthInput;
+  const payroll_month = payrollMonthInput.length === 7 && payrollMonthInput[4] === "-" ? payrollMonthInput + "-01" : payrollMonthInput;
   const working_days = Number(formData.get("working_days") ?? 0);
   const paid_days = Number(formData.get("paid_days") ?? 0);
   const deductions = Number(formData.get("deductions") ?? 0);
