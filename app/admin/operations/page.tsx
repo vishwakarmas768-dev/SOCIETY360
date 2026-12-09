@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { createAdminRecord } from "@/app/actions/admin-operations";
 
 export const dynamic = "force-dynamic";
 
@@ -74,6 +75,31 @@ export default async function OperationsConsole() {
       <article style={styles.card}><div style={styles.title}>Recorded expenses</div><div style={styles.value}>{money(totalExpense)}</div></article>
     </div>
     {errors>0 && <p style={{...styles.muted,marginBottom:18}}>Some tables could not be loaded ({errors}). Please review server logs before enabling write workflows.</p>}
+    <section style={{ ...styles.card, marginBottom: 18 }}>
+      <h2 style={styles.section}>Quick Create · Admin Actions</h2>
+      <p style={{ ...styles.muted, marginBottom: 16 }}>New records are created under the selected society and recorded in the audit trail.</p>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: 14 }}>
+        {[
+          {kind:"unit",title:"Add Unit / Flat",fields:[["unit_number","Unit / Flat No.","text"],["building_name","Building","text"],["floor_number","Floor","number"],["area_sqft","Area (sq ft)","number"]]},
+          {kind:"vendor",title:"Add Vendor",fields:[["vendor_name","Vendor Name","text"],["service_category","Service Category","text"],["contact_person","Contact Person","text"],["phone","Phone","tel"],["email","Email","email"]]},
+          {kind:"employee",title:"Add Society Employee",fields:[["full_name","Full Name","text"],["employee_code","Employee Code","text"],["designation","Designation","text"],["phone","Phone","tel"],["monthly_salary","Monthly Salary (₹)","number"]]},
+          {kind:"notice",title:"Publish Notice",fields:[["title","Notice Title","text"],["body","Notice Message","textarea"]]},
+          {kind:"budget",title:"Add Budget",fields:[["category","Budget Category","text"],["financial_year","Financial Year","text"],["budget_amount","Budget Amount (₹)","number"]]}
+        ].map(form => <form key={form.kind} action={createAdminRecord} style={{ border:"1px solid #e4eaf1",borderRadius:12,padding:14,display:"grid",gap:9 }}>
+          <input type="hidden" name="kind" value={form.kind}/>
+          <b style={{fontSize:14,color:"#173b65"}}>{form.title}</b>
+          <select name="society_id" required defaultValue="" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8,background:"#fff",fontSize:13}}>
+            <option value="" disabled>Select Society *</option>
+            {s.map(item=><option key={String(item.id)} value={String(item.id)}>{String(item.name)}</option>)}
+          </select>
+          {form.fields.map(([name,label,type])=>type==="textarea"
+            ? <textarea key={name} name={name} required placeholder={label} rows={3} style={{padding:10,border:"1px solid #dce4ed",borderRadius:8,font: "inherit",fontSize:13}}/>
+            : <input key={name} name={name} type={type} required={["unit_number","vendor_name","full_name","title","category","budget_amount"].includes(name)} placeholder={label} style={{padding:10,border:"1px solid #dce4ed",borderRadius:8,fontSize:13}}/>
+          )}
+          <button type="submit" disabled={s.length===0} style={{padding:"10px 12px",border:0,borderRadius:8,background:"#123b62",color:"#fff",fontWeight:700,cursor:"pointer"}}>Save {form.kind==="notice"?"Notice":form.kind==="budget"?"Budget":"Record"}</button>
+        </form>)}
+      </div>
+    </section>
     <DataTable title="Society Directory" rows={s} columns={[{key:"name",label:"SOCIETY"},{key:"city",label:"CITY"},{key:"state",label:"STATE"},{key:"status",label:"STATUS",render:v=>String(v??"—").toUpperCase()}]} empty="No societies registered yet."/>
     <DataTable title="Units & Flats" rows={u} columns={[{key:"unit_number",label:"UNIT"},{key:"building_name",label:"BUILDING"},{key:"unit_type",label:"TYPE"},{key:"occupancy_status",label:"OCCUPANCY"},{key:"area_sqft",label:"AREA (SQ FT)"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No unit records yet."/>
     <DataTable title="Residents" rows={res} columns={[{key:"full_name",label:"RESIDENT"},{key:"flat_number",label:"FLAT"},{key:"phone",label:"PHONE"},{key:"email",label:"EMAIL"},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No residents registered yet."/>
