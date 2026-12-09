@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminRecord, updateComplaintStatus } from "@/app/actions/admin-operations";
+import { createAdminRecord, updateComplaintStatus, uploadSocietyDocument } from "@/app/actions/admin-operations";
 import { createApprovalRequest, decideApproval, createIncomeEntry, createMonthlyMaintenanceBills, recordMaintenancePayment, updateServiceRequestStatus, linkResidentAccount } from "@/app/actions/finance-approvals";
 
 export const dynamic = "force-dynamic";
@@ -218,7 +218,17 @@ export default async function OperationsConsole() {
     <DataTable title="Budgets" rows={bud} columns={[{key:"financial_year",label:"FINANCIAL YEAR"},{key:"category",label:"CATEGORY"},{key:"budget_amount",label:"BUDGET",render:money},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No budgets configured yet."/>
     <DataTable title="Subscriptions & Commission" rows={sub} columns={[{key:"plan_name",label:"PLAN"},{key:"billing_cycle",label:"BILLING CYCLE"},{key:"base_amount",label:"BASE AMOUNT",render:money},{key:"commission_rate",label:"COMMISSION",render:v=>String(v??0)+"%"},{key:"start_date",label:"START",render:date},{key:"end_date",label:"END",render:date},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No subscription agreements yet."/>
     <DataTable title="Notices" rows={not} columns={[{key:"title",label:"NOTICE"},{key:"published_at",label:"PUBLISHED",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No notices published yet."/>
-    <DataTable title="Society Documents" rows={docs} columns={[{key:"document_name",label:"DOCUMENT"},{key:"document_type",label:"TYPE"},{key:"visibility",label:"VISIBILITY"},{key:"created_at",label:"UPLOADED",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No society documents uploaded yet."/>
+    <section style={{...styles.card,marginBottom:18}}>
+      <h2 style={styles.section}>Upload Society Document</h2>
+      <form action={uploadSocietyDocument} encType="multipart/form-data" style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:10,alignItems:"end"}}>
+        <label style={styles.muted}>Society<select name="society_id" required style={{display:"block",width:"100%",padding:10,border:"1px solid #dce4ed",borderRadius:8}}><option value="">Select society</option>{societies.map(s=><option key={String(s.id)} value={String(s.id)}>{String(s.name)}</option>)}</select></label>
+        <label style={styles.muted}>Document name<input name="document_name" required placeholder="AGM Minutes / Rules / Circular" style={{display:"block",width:"100%",padding:10,border:"1px solid #dce4ed",borderRadius:8}}/></label>
+        <label style={styles.muted}>Visibility<select name="visibility" style={{display:"block",width:"100%",padding:10,border:"1px solid #dce4ed",borderRadius:8}}><option value="members">Visible to society members</option><option value="private">Admin only</option></select></label>
+        <label style={styles.muted}>File (PDF/JPG/PNG, max 10 MB)<input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required style={{display:"block",width:"100%",padding:8}}/></label>
+        <button type="submit" style={{padding:11,background:"#173b65",color:"#fff",border:0,borderRadius:8,fontWeight:700}}>Upload Document</button>
+      </form>
+    </section>
+    <DataTable title="Society Documents" rows={docs} columns={[{key:"document_name",label:"DOCUMENT"},{key:"document_type",label:"TYPE"},{key:"visibility",label:"VISIBILITY"},{key:"created_at",label:"UPLOADED",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))},{key:"id",label:"DOWNLOAD",render:v=><a href={"/admin/documents/"+String(v)} style={{color:"#087d72",fontWeight:700}}>Download</a>}]} empty="No society documents uploaded yet."/>
     <DataTable title="Audit Trail" rows={audit} columns={[{key:"created_at",label:"DATE",render:date},{key:"action",label:"ACTION"},{key:"entity_type",label:"ENTITY"},{key:"entity_id",label:"ENTITY ID"}]} empty="No audit events recorded yet."/>
     <footer style={{...styles.muted,textAlign:"center",padding:"18px 0"}}>Society 360° · All records are read-only in this console until role-specific write approvals are enabled.</footer>
   </div></main>;
