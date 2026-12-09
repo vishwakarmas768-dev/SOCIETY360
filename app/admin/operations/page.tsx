@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminRecord, updateComplaintStatus, uploadSocietyDocument } from "@/app/actions/admin-operations";
+import { createAdminRecord, updateComplaintStatus, uploadSocietyDocument, saveEmployeeAttendance, createEmployeePayroll, updateEmployeePayrollStatus } from "@/app/actions/admin-operations";
 import { createApprovalRequest, decideApproval, createIncomeEntry, createMonthlyMaintenanceBills, recordMaintenancePayment, updateServiceRequestStatus, linkResidentAccount } from "@/app/actions/finance-approvals";
 
 export const dynamic = "force-dynamic";
@@ -40,13 +40,15 @@ export default async function OperationsConsole() {
   const { data: role } = await supabase.from("user_roles").select("role").eq("user_id", user.id).eq("role", "platform_super_admin").maybeSingle();
   if (!role) redirect("/");
 
-  const [societies, units, residents, vendors, requests, employees, approvals, notices, bills, payments, finances, budgets, subscriptions, documents, logs] = await Promise.all([
+  const [societies, units, residents, vendors, requests, employees, attendance, payroll, approvals, notices, bills, payments, finances, budgets, subscriptions, documents, logs] = await Promise.all([
     supabase.from("societies").select("id,name,status,city,state").order("name"),
     supabase.from("society_units").select("id,society_id,unit_number,building_name,unit_type,occupancy_status,area_sqft").order("unit_number").limit(100),
     supabase.from("society_residents").select("id,society_id,user_id,full_name,flat_number,phone,email,status").order("full_name").limit(100),
     supabase.from("society_vendors").select("id,society_id,vendor_name,service_category,contact_person,phone,status,contract_end").order("vendor_name").limit(100),
     supabase.from("society_service_requests").select("id,society_id,request_number,title,category,priority,status,due_date,assigned_to,vendor_id,created_at").order("created_at",{ascending:false}).limit(100),
     supabase.from("society_employees").select("id,society_id,full_name,employee_code,designation,phone,status,monthly_salary").order("full_name").limit(100),
+    supabase.from("society_employee_attendance").select("id,society_id,employee_id,attendance_date,attendance_status,check_in,check_out,remarks").order("attendance_date",{ascending:false}).limit(150),
+    supabase.from("society_employee_payroll").select("id,society_id,employee_id,payroll_month,working_days,paid_days,gross_salary,deductions,net_salary,payment_status,payment_date,payment_reference").order("payroll_month",{ascending:false}).limit(100),
     supabase.from("society_approvals").select("id,society_id,request_type,title,amount,status,created_at").order("created_at",{ascending:false}).limit(100),
     supabase.from("society_notices").select("id,society_id,title,published_at,created_at").order("created_at",{ascending:false}).limit(100),
     supabase.from("maintenance_bills").select("id,society_id,membership_id,bill_number,billing_month,amount,status,due_date").order("billing_month",{ascending:false}).limit(100),
@@ -61,7 +63,7 @@ export default async function OperationsConsole() {
     if (r.error) console.error("Operations query failed:", name, r.error.message);
     return r.data ?? [];
   };
-  const s=list(societies,"societies"), u=list(units,"units"), res=list(residents,"residents"), ven=list(vendors,"vendors"), req=list(requests,"requests"), emp=list(employees,"employees"), app=list(approvals,"approvals"), not=list(notices,"notices"), bil=list(bills,"bills"), pay=list(payments,"payments"), fin=list(finances,"finances"), bud=list(budgets,"budgets"), sub=list(subscriptions,"subscriptions"), docs=list(documents,"documents"), audit=list(logs,"audit");
+  const s=list(societies,"societies"), u=list(units,"units"), res=list(residents,"residents"), ven=list(vendors,"vendors"), req=list(requests,"requests"), emp=list(employees,"employees"), att=list(attendance,"attendance"), payr=list(payroll,"payroll"), app=list(approvals,"approvals"), not=list(notices,"notices"), bil=list(bills,"bills"), pay=list(payments,"payments"), fin=list(finances,"finances"), bud=list(budgets,"budgets"), sub=list(subscriptions,"subscriptions"), docs=list(documents,"documents"), audit=list(logs,"audit");
   const societyName = (id: unknown): string => String(s.find(x => x.id === id)?.name ?? "Society");
   const openReq = req.filter(x => !["resolved","closed","completed"].includes(String(x.status).toLowerCase())).length;
   const pendingApprovals = app.filter(x => String(x.status).toLowerCase() === "pending").length;
@@ -79,7 +81,7 @@ export default async function OperationsConsole() {
   });
   const financeMonths = [...monthlyFinance.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([month,v])=>({id:month,month,income:v.income,expense:v.expense,net:v.income-v.expense,count:v.count}));
 
-  const errors = [societies,units,residents,vendors,requests,employees,approvals,notices,bills,payments,finances,budgets,subscriptions,documents,logs].filter(x=>x.error).length;
+  const errors = [societies,units,residents,vendors,requests,employees,attendance,payroll,approvals,notices,bills,payments,finances,budgets,subscriptions,documents,logs].filter(x=>x.error).length;
 
   return <main style={styles.page}><div style={styles.wrap}>
     <header style={styles.header}><div><div style={{color:"#0b968a",fontWeight:700,fontSize:12,letterSpacing:".12em"}}>SOCIETY 360° · PLATFORM OPERATIONS</div><h1 style={{fontSize:30,margin:"8px 0"}}>Operations Console</h1><p style={styles.muted}>Live database overview · Read-only monitoring · Super Admin access</p></div><a href="/" style={{color:"#0b8078",fontWeight:700,textDecoration:"none"}}>← Back to Dashboard</a></header>
@@ -198,6 +200,32 @@ export default async function OperationsConsole() {
     </section>
     <DataTable title="Service Requests & Complaints" rows={req} columns={[{key:"request_number",label:"REQUEST #"},{key:"title",label:"SUBJECT"},{key:"category",label:"CATEGORY"},{key:"priority",label:"PRIORITY"},{key:"status",label:"STATUS"},{key:"due_date",label:"DUE DATE",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))},{key:"id",label:"ASSIGN & UPDATE",render:(v,row)=><form action={updateServiceRequestStatus} style={{display:"grid",gap:5,minWidth:190}}><input type="hidden" name="request_id" value={String(v)}/><select name="assigned_to" defaultValue={String(row.assigned_to??"")} style={{padding:6,border:"1px solid #dce4ed",borderRadius:6}}><option value="">Unassigned employee</option>{emp.filter(x=>x.society_id===row.society_id).map(x=><option key={String(x.id)} value={String(x.id)}>{String(x.full_name)}</option>)}</select><select name="vendor_id" defaultValue={String(row.vendor_id??"")} style={{padding:6,border:"1px solid #dce4ed",borderRadius:6}}><option value="">No vendor</option>{ven.filter(x=>x.society_id===row.society_id).map(x=><option key={String(x.id)} value={String(x.id)}>{String(x.vendor_name)}</option>)}</select><select name="status" defaultValue={String(row.status)} style={{padding:6,border:"1px solid #dce4ed",borderRadius:6}}><option value="open">Open</option><option value="in_progress">In Progress</option><option value="on_hold">On Hold</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select><button type="submit" style={{padding:"6px 9px",background:"#173b65",color:"#fff",border:0,borderRadius:6}}>Save Assignment</button></form>}]} empty="No service requests yet."/>
     <DataTable title="Society Employees" rows={emp} columns={[{key:"full_name",label:"EMPLOYEE"},{key:"employee_code",label:"EMPLOYEE CODE"},{key:"designation",label:"DESIGNATION"},{key:"phone",label:"PHONE"},{key:"monthly_salary",label:"MONTHLY SALARY",render:money},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No employee records yet."/>
+    <section style={{...styles.card,marginBottom:18}}>
+      <h2 style={styles.section}>Employee Attendance</h2>
+      <form action={saveEmployeeAttendance} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10,alignItems:"end"}}>
+        <label style={styles.muted}>Employee<select name="employee_id" required style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}><option value="">Select employee</option>{emp.map(x=><option key={String(x.id)} value={String(x.id)}>{String(x.full_name)} · {String(societyName(x.society_id))}</option>)}</select></label>
+        <label style={styles.muted}>Date<input type="date" name="attendance_date" required defaultValue={new Date().toISOString().slice(0,10)} style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}/></label>
+        <label style={styles.muted}>Status<select name="attendance_status" style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}>{["present","absent","half_day","leave","holiday"].map(x=><option key={x} value={x}>{x.replace("_"," ")}</option>)}</select></label>
+        <label style={styles.muted}>Check-in<input type="time" name="check_in" style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}/></label>
+        <label style={styles.muted}>Check-out<input type="time" name="check_out" style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}/></label>
+        <label style={styles.muted}>Remarks<input name="remarks" maxLength={250} style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}/></label>
+        <button style={{padding:10,background:"#173b65",color:"#fff",border:0,borderRadius:7,fontWeight:700}}>Save Attendance</button>
+      </form>
+    </section>
+    <DataTable title="Attendance Register" rows={att} columns={[{key:"attendance_date",label:"DATE",render:date},{key:"employee_id",label:"EMPLOYEE",render:v=>String(emp.find(x=>x.id===v)?.full_name??"Employee")},{key:"attendance_status",label:"STATUS"},{key:"check_in",label:"CHECK-IN"},{key:"check_out",label:"CHECK-OUT"},{key:"remarks",label:"REMARKS"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No attendance marked yet."/>
+    <section style={{...styles.card,marginBottom:18}}>
+      <h2 style={styles.section}>Monthly Payroll Preparation</h2>
+      <p style={styles.muted}>Net salary = monthly salary × paid days ÷ working days − deductions. Draft payroll can be approved and then marked paid.</p>
+      <form action={createEmployeePayroll} style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(170px,1fr))",gap:10,alignItems:"end"}}>
+        <label style={styles.muted}>Employee<select name="employee_id" required style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}><option value="">Select employee</option>{emp.map(x=><option key={String(x.id)} value={String(x.id)}>{String(x.full_name)} · {money(x.monthly_salary)}</option>)}</select></label>
+        <label style={styles.muted}>Payroll month<input type="month" name="payroll_month" required style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}/></label>
+        <label style={styles.muted}>Working days<input type="number" name="working_days" min="1" max="31" required style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}/></label>
+        <label style={styles.muted}>Paid days<input type="number" name="paid_days" min="0" step="0.5" required style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}/></label>
+        <label style={styles.muted}>Deductions (₹)<input type="number" name="deductions" min="0" step="0.01" defaultValue="0" style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}/></label>
+        <button style={{padding:10,background:"#173b65",color:"#fff",border:0,borderRadius:7,fontWeight:700}}>Save Payroll Draft</button>
+      </form>
+    </section>
+    <DataTable title="Payroll Register" rows={payr} columns={[{key:"payroll_month",label:"MONTH",render:v=>date(v)},{key:"employee_id",label:"EMPLOYEE",render:v=>String(emp.find(x=>x.id===v)?.full_name??"Employee")},{key:"working_days",label:"WORKING DAYS"},{key:"paid_days",label:"PAID DAYS"},{key:"gross_salary",label:"GROSS",render:money},{key:"deductions",label:"DEDUCTIONS",render:money},{key:"net_salary",label:"NET PAYABLE",render:money},{key:"payment_status",label:"STATUS"},{key:"id",label:"ACTION",render:(v,row)=><form action={updateEmployeePayrollStatus} style={{display:"grid",gap:5}}><input type="hidden" name="payroll_id" value={String(v)}/><select name="payment_status" defaultValue={String(row.payment_status)==="draft"?"approved":"paid"} style={{padding:6,border:"1px solid #dce4ed",borderRadius:6}}><option value="approved">Approve</option><option value="paid">Mark Paid</option></select><input type="date" name="payment_date" defaultValue={new Date().toISOString().slice(0,10)} style={{padding:6,border:"1px solid #dce4ed",borderRadius:6}}/><input name="payment_reference" placeholder="Payment reference" style={{padding:6,border:"1px solid #dce4ed",borderRadius:6}}/><button style={{padding:7,background:"#087d72",color:"#fff",border:0,borderRadius:6}}>Update</button></form>}]} empty="No payroll prepared yet."/>
     <section style={{ ...styles.card, marginBottom: 18, overflowX:"auto" }}>
       <h2 style={styles.section}>Approval Queue <span style={styles.muted}>({pendingApprovals} pending)</span></h2>
       <table style={styles.table}><thead><tr>{["REQUEST","TYPE","AMOUNT","STATUS","DECISION"].map(x=><th style={styles.th} key={x}>{x}</th>)}</tr></thead>
