@@ -33,10 +33,16 @@ export async function createSocietyUserAction(_prev: UserActionState, form: Form
   const phone = val(form,"phone");
   const societyId = val(form,"society_id");
   const role = val(form,"role");
-  if (!email || !fullName || !societyId || !["society_admin","committee_member","member"].includes(role))
-    return { error: "Name, valid email, society and role are required." };
+  if (!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || !fullName || !societyId || !["society_admin","committee_member","member"].includes(role))
+    return { error: "Please provide a name, valid email, society and role." };
+  if (phone && !/^[6-9]\\d{9}$/.test(phone))
+    return { error: "Please enter a valid 10-digit Indian mobile number." };
   try {
     const admin = adminClient();
+    const { data: society, error: societyError } = await admin.from("societies")
+      .select("id").eq("id", societyId).maybeSingle();
+    if (societyError || !society)
+      return { error: "Selected society was not found. Refresh the page and try again." };
     const redirectTo = `${process.env.NEXT_PUBLIC_SITE_URL || "https://society360.vercel.app"}/auth/callback?next=/set-password`;
     const { data, error } = await admin.auth.admin.inviteUserByEmail(email, {
       data: { full_name: fullName, phone },
