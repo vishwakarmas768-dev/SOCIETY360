@@ -86,7 +86,6 @@ export default async function OperationsConsole() {
           {kind:"resident",title:"Add Resident",fields:[["full_name","Resident Full Name","text"],["flat_number","Flat Number","text"],["phone","Phone","tel"],["email","Email","email"]]},
           {kind:"vendor",title:"Add Vendor",fields:[["vendor_name","Vendor Name","text"],["service_category","Service Category","text"],["contact_person","Contact Person","text"],["phone","Phone","tel"],["email","Email","email"]]},
           {kind:"employee",title:"Add Society Employee",fields:[["full_name","Full Name","text"],["employee_code","Employee Code","text"],["designation","Designation","text"],["phone","Phone","tel"],["monthly_salary","Monthly Salary (₹)","number"]]},
-          {kind:"finance",title:"Add Income / Expense",fields:[["entry_type","Entry Type","text"],["entry_date","Entry Date","date"],["category","Category","text"],["amount","Amount (₹)","number"],["description","Description","text"],["reference_number","Reference Number","text"]]},
           {kind:"notice",title:"Publish Notice",fields:[["title","Notice Title","text"],["body","Notice Message","textarea"]]},
           {kind:"budget",title:"Add Budget",fields:[["category","Budget Category","text"],["financial_year","Financial Year","text"],["budget_amount","Budget Amount (₹)","number"]]}
         ].map(form => <form key={form.kind} action={createAdminRecord} style={{ border:"1px solid #e4eaf1",borderRadius:12,padding:14,display:"grid",gap:9 }}>
@@ -107,15 +106,6 @@ export default async function OperationsConsole() {
     <section style={{ ...styles.card, marginBottom: 18 }}>
       <h2 style={styles.section}>Residents & Financial Controls</h2>
       <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(260px,1fr))",gap:14}}>
-        <form action={createAdminRecord} style={{border:"1px solid #e4eaf1",borderRadius:12,padding:14,display:"grid",gap:9}}>
-          <b style={{fontSize:14,color:"#173b65"}}>Add Resident</b><input type="hidden" name="kind" value="resident"/>
-          <select name="society_id" required defaultValue="" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}><option value="" disabled>Select Society *</option>{s.map(x=><option key={String(x.id)} value={String(x.id)}>{String(x.name)}</option>)}</select>
-          <input name="full_name" required placeholder="Resident full name" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
-          <input name="flat_number" required placeholder="Flat / Unit number" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
-          <input name="phone" placeholder="Phone" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
-          <input name="email" type="email" placeholder="Email" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
-          <button type="submit" disabled={s.length===0} style={{padding:10,border:0,borderRadius:8,background:"#123b62",color:"#fff",fontWeight:700}}>Save Resident</button>
-        </form>
         <form action={linkResidentAccount} style={{border:"1px solid #e4eaf1",borderRadius:12,padding:14,display:"grid",gap:9}}>
           <b style={{fontSize:14,color:"#173b65"}}>Link Resident to Verified Login</b>
           <select name="resident_id" required defaultValue="" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}>
