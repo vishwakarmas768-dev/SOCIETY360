@@ -127,3 +127,56 @@ export async function updateComplaintStatus(formData: FormData) {
   await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"update_status", entity_type:"society_complaint", entity_id:id, details:{society_id:row.society_id,status,admin_response:response || null} });
   revalidatePath("/admin/operations");
 }
+
+export async function saveEmployeeAttendance(formData: FormData) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("Please sign in again.");
+  const { data: role } = await supabase.from("user_roles").select("role").eq("user_id", user.id).eq("role", "platform_super_admin").maybeSingle();
+  if (!role) throw new Error("Platform Super Admin permission required.");
+  const employee_id = String(formData.get("employee_id") ?? "");
+  const attendance_date = String(formData.get("attendance_date") ?? "");
+  const attendance_status = String(formData.get("attendance_status") ?? "");
+  const { data: employee } = await supabase.from("society_employees").select("id,society_id").eq("id", employee_id).maybeSingle();
+  if (!employee || !/^\d{4}-\d{2}-\d{2}$/.test(attendance_date) || !["present","absent","half_day","leave","holiday"].includes(attendance_status)) throw new Error("Invalid employee attendance details.");
+  const { data, error } = await supabase.from("society_employee_attendance").upsert({ society_id: employee.society_id, employee_id, attendance_date, attendance_status, check_in: String(formData.get("check_in") ?? "") || null, check_out: String(formData.get("check_out") ?? "") || null, remarks: String(formData.get("remarks") ?? "").trim() || null, marked_by: user.id, updated_at: new Date().toISOString() }, { onConflict: "employee_id,attendance_date" }).select("id").single();
+  if (error) throw new Error(error.message);
+  await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"save_employee_attendance", entity_type:"society_employee_attendance", entity_id:data.id, details:{ society_id:employee.society_id, employee_id, attendance_date, attendance_status } });
+  revalidatePath("/admin/operations");
+}
+
+export async function createEmployeePayroll(formData: FormData) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("Please sign in again.");
+  const { data: role } = await supabase.from("user_roles").select("role").eq("user_id", user.id).eq("role", "platform_super_admin").maybeSingle();
+  if (!role) throw new Error("Platform Super Admin permission required.");
+  const employee_id = String(formData.get("employee_id") ?? "");
+  const payroll_month = String(formData.get("payroll_month") ?? "");
+  const working_days = Number(formData.get("working_days") ?? 0);
+  const paid_days = Number(formData.get("paid_days") ?? 0);
+  const deductions = Number(formData.get("deductions") ?? 0);
+  const { data: employee } = await supabase.from("society_employees").select("id,society_id,monthly_salary").eq("id", employee_id).maybeSingle();
+  if (!employee || !/^\d{4}-\d{2}-01$/.test(payroll_month) || !Number.isInteger(working_days) || working_days < 1 || !Number.isFinite(paid_days) || paid_days < 0 || paid_days > working_days || !Number.isFinite(deductions) || deductions < 0) throw new Error("Invalid payroll inputs.");
+  const gross_salary = Number(employee.monthly_salary);
+  const { data, error } = await supabase.from("society_employee_payroll").upsert({ society_id:employee.society_id, employee_id, payroll_month, working_days, paid_days, gross_salary, deductions, payment_status:"draft", approved_by:null, payment_date:null, payment_reference:null, updated_at:new Date().toISOString() }, { onConflict:"employee_id,payroll_month" }).select("id").single();
+  if (error) throw new Error(error.message);
+  await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"create_employee_payroll_draft", entity_type:"society_employee_payroll", entity_id:data.id, details:{ society_id:employee.society_id, employee_id, payroll_month, working_days, paid_days, gross_salary, deductions } });
+  revalidatePath("/admin/operations");
+}
+
+export async function updateEmployeePayrollStatus(formData: FormData) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("Please sign in again.");
+  const { data: role } = await supabase.from("user_roles").select("role").eq("user_id", user.id).eq("role", "platform_super_admin").maybeSingle();
+  if (!role) throw new Error("Platform Super Admin permission required.");
+  const id = String(formData.get("payroll_id") ?? "");
+  const status = String(formData.get("payment_status") ?? "");
+  if (!id || !["approved","paid"].includes(status)) throw new Error("Invalid payroll status.");
+  const patch: Record<string,unknown> = status === "approved" ? { payment_status:"approved", approved_by:user.id } : { payment_status:"paid", payment_date:String(formData.get("payment_date") ?? new Date().toISOString().slice(0,10)), payment_reference:String(formData.get("payment_reference") ?? "").trim() || null };
+  const { data, error } = await supabase.from("society_employee_payroll").update({ ...patch, updated_at:new Date().toISOString() }).eq("id",id).neq("payment_status","paid").select("id,society_id").maybeSingle();
+  if (error || !data) throw new Error(error?.message ?? "Payroll not found or already paid.");
+  await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"update_employee_payroll_"+status, entity_type:"society_employee_payroll", entity_id:id, details:{ society_id:data.society_id, payment_status:status } });
+  revalidatePath("/admin/operations");
+}
