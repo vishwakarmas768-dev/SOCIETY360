@@ -67,7 +67,7 @@ export async function createSocietySubscription(formData: FormData) {
   const end_date = String(formData.get("end_date") ?? "") || null;
   const status = String(formData.get("status") ?? "active");
   const notes = String(formData.get("notes") ?? "").trim() || null;
-  const validDate = (value: string) => /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+  const validDate = (value: string) => /^\d{4}-\d{2}-\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
   if (!society_id || !plan_name || !validDate(start_date) || (end_date && !validDate(end_date)) ||
       (end_date && end_date < start_date) || !["monthly","quarterly","annual"].includes(billing_cycle) ||
       !Number.isFinite(base_amount) || base_amount < 0 || !Number.isFinite(commission_rate) ||
@@ -174,7 +174,7 @@ export async function linkResidentAccount(formData: FormData) {
   const { supabase } = await requireSuperAdmin();
   const resident_id = String(formData.get("resident_id") ?? "");
   const email = String(formData.get("email") ?? "").trim();
-  if (!resident_id || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+  if (!resident_id || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
     throw new Error("Select a resident and enter a valid registered email.");
   }
   const { error } = await supabase.rpc("link_society_resident_to_account", {
