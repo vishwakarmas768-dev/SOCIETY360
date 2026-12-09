@@ -28,6 +28,12 @@ export async function createAdminRecord(formData: FormData) {
     if (!full_name || !flat_number) throw new Error("Resident name and flat number are required.");
     table = "society_residents"; entity = "society_resident";
     payload = { society_id, full_name, flat_number, phone: String(formData.get("phone") ?? "").trim() || null, email: String(formData.get("email") ?? "").trim() || null, status: "active", created_by: user.id };
+  } else if (kind === "resident") {
+    const full_name = String(formData.get("full_name") ?? "").trim();
+    const flat_number = String(formData.get("flat_number") ?? "").trim();
+    if (!full_name || !flat_number) throw new Error("Resident name and flat number are required.");
+    table = "society_residents"; entity = "society_resident";
+    payload = { society_id, full_name, flat_number, phone: String(formData.get("phone") ?? "").trim() || null, email: String(formData.get("email") ?? "").trim() || null, status: "active", created_by: user.id };
   } else if (kind === "vendor") {
     const vendor_name = String(formData.get("vendor_name") ?? "").trim();
     if (!vendor_name) throw new Error("Vendor name is required.");
@@ -59,4 +65,24 @@ export async function createAdminRecord(formData: FormData) {
   await supabase.from("audit_logs").insert({ actor_user_id: user.id, action: "create", entity_type: entity, entity_id: data.id, details: { society_id, source: "platform_operations_console" } });
   revalidatePath("/admin/operations");
   revalidatePath("/");
+}
+
+
+export async function decideApproval(formData: FormData) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("Please sign in again.");
+  const { data: role } = await supabase.from("user_roles").select("role").eq("user_id", user.id).eq("role", "platform_super_admin").maybeSingle();
+  if (!role) throw new Error("Only Platform Super Admin can decide approvals.");
+  const id = String(formData.get("approval_id") ?? "");
+  const decision = String(formData.get("decision") ?? "");
+  const note = String(formData.get("decision_note") ?? "").trim();
+  if (!id || !["approved","rejected"].includes(decision)) throw new Error("Invalid approval decision.");
+  const { data: current, error: readError } = await supabase.from("society_approvals").select("id,status,society_id,title").eq("id",id).single();
+  if (readError || !current) throw new Error(readError?.message ?? "Approval not found.");
+  if (current.status !== "pending") throw new Error("This approval has already been processed.");
+  const { error } = await supabase.from("society_approvals").update({ status: decision, decision_by: user.id, decision_note: note || null, decided_at: new Date().toISOString() }).eq("id",id).eq("status","pending");
+  if (error) throw new Error(error.message);
+  await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:decision, entity_type:"society_approval", entity_id:id, details:{ society_id:current.society_id, title:current.title, decision_note:note || null } });
+  revalidatePath("/admin/operations");
 }
