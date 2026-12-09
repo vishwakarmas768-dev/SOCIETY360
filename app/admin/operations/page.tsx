@@ -249,7 +249,7 @@ export default async function OperationsConsole() {
     <section style={{...styles.card,marginBottom:18}}>
       <h2 style={styles.section}>Upload Society Document</h2>
       <form action={uploadSocietyDocument} encType="multipart/form-data" style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(180px,1fr))",gap:10,alignItems:"end"}}>
-        <label style={styles.muted}>Society<select name="society_id" required style={{display:"block",width:"100%",padding:10,border:"1px solid #dce4ed",borderRadius:8}}><option value="">Select society</option>{societies.map(s=><option key={String(s.id)} value={String(s.id)}>{String(s.name)}</option>)}</select></label>
+        <label style={styles.muted}>Society<select name="society_id" required style={{display:"block",width:"100%",padding:10,border:"1px solid #dce4ed",borderRadius:8}}><option value="">Select society</option>{s.map(s=><option key={String(s.id)} value={String(s.id)}>{String(s.name)}</option>)}</select></label>
         <label style={styles.muted}>Document name<input name="document_name" required placeholder="AGM Minutes / Rules / Circular" style={{display:"block",width:"100%",padding:10,border:"1px solid #dce4ed",borderRadius:8}}/></label>
         <label style={styles.muted}>Visibility<select name="visibility" style={{display:"block",width:"100%",padding:10,border:"1px solid #dce4ed",borderRadius:8}}><option value="members">Visible to society members</option><option value="private">Admin only</option></select></label>
         <label style={styles.muted}>File (PDF/JPG/PNG, max 10 MB)<input name="file" type="file" accept=".pdf,.jpg,.jpeg,.png,application/pdf,image/jpeg,image/png" required style={{display:"block",width:"100%",padding:8}}/></label>
