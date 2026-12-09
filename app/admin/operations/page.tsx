@@ -94,6 +94,14 @@ export default async function OperationsConsole() {
   });
 
 
+  const billReconciliation = bil.map(b=>{
+    const paid = pay.filter(p=>String(p.bill_id)===String(b.id)).reduce((sum,p)=>sum+Number(p.amount??0),0);
+    const billed = Number(b.amount??0);
+    const outstanding = Math.max(0,billed-paid);
+    const status = outstanding<=0 ? "Paid" : paid>0 ? "Partially Paid" : new Date(String(b.due_date))<new Date(new Date().toDateString()) ? "Overdue" : "Unpaid";
+    return {id:String(b.id),bill_number:String(b.bill_number??"—"),society_id:String(b.society_id??""),billing_month:String(b.billing_month??""),amount:billed,paid,outstanding,due_date:String(b.due_date??""),status};
+  });
+  const reconciliationTotals = billReconciliation.reduce((a,b)=>({billed:a.billed+b.amount,paid:a.paid+b.paid,outstanding:a.outstanding+b.outstanding}),{billed:0,paid:0,outstanding:0});
   const errors = [societies,units,residents,vendors,requests,employees,attendance,payroll,approvals,notices,bills,payments,finances,budgets,subscriptions,documents,logs].filter(x=>x.error).length;
 
   return <main style={styles.page}><div style={styles.wrap}>
@@ -259,6 +267,17 @@ export default async function OperationsConsole() {
       </table>
     </section>
     <DataTable title="Approvals" rows={app} columns={[{key:"title",label:"REQUEST"},{key:"request_type",label:"TYPE"},{key:"amount",label:"AMOUNT",render:money},{key:"status",label:"STATUS"},{key:"created_at",label:"RAISED ON",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No approvals raised yet."/>
+    <section style={{...styles.card,marginBottom:18,overflowX:"auto"}}>
+      <h2 style={styles.section}>Maintenance Payment Reconciliation</h2>
+      <p style={styles.muted}>Bill-wise collection status based on recorded payments. This reconciliation covers the latest 100 bills and 100 payments currently loaded.</p>
+      <div style={styles.grid}>
+        {[[ "Total billed",reconciliationTotals.billed ],[ "Received",reconciliationTotals.paid ],[ "Outstanding",reconciliationTotals.outstanding ]].map(([label,value])=><article style={styles.card} key={String(label)}><div style={styles.title}>{label}</div><div style={styles.value}>{money(value)}</div></article>)}
+      </div>
+      <table style={styles.table}><thead><tr>{["BILL #","SOCIETY","BILL MONTH","BILLED","RECEIVED","OUTSTANDING","DUE DATE","RECONCILIATION"].map(x=><th style={styles.th} key={x}>{x}</th>)}</tr></thead><tbody>
+        {billReconciliation.map(b=><tr key={b.id}><td style={styles.td}>{b.bill_number}</td><td style={styles.td}>{societyName(b.society_id)}</td><td style={styles.td}>{date(b.billing_month)}</td><td style={styles.td}>{money(b.amount)}</td><td style={styles.td}>{money(b.paid)}</td><td style={styles.td}>{money(b.outstanding)}</td><td style={styles.td}>{date(b.due_date)}</td><td style={styles.td}>{b.status}</td></tr>)}
+        {billReconciliation.length===0&&<tr><td style={styles.td} colSpan={8}>No bills available for reconciliation.</td></tr>}
+      </tbody></table>
+    </section>
     <DataTable title="Maintenance Bills" rows={bil} columns={[{key:"bill_number",label:"BILL #"},{key:"billing_month",label:"BILL MONTH",render:date},{key:"amount",label:"AMOUNT",render:money},{key:"status",label:"STATUS"},{key:"due_date",label:"DUE DATE",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No maintenance bills yet."/>
     <DataTable title="Maintenance Payments" rows={pay} columns={[{key:"payment_date",label:"PAYMENT DATE",render:date},{key:"amount",label:"AMOUNT",render:money},{key:"payment_method",label:"METHOD"},{key:"transaction_reference",label:"REFERENCE"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No payment records yet. Payment gateway is not connected."/>
     <DataTable title="Month-wise Financial Summary" rows={financeMonths} columns={[{key:"month",label:"MONTH"},{key:"income",label:"INCOME",render:money},{key:"expense",label:"EXPENSE",render:money},{key:"net",label:"NET BALANCE",render:money},{key:"count",label:"ENTRIES"}]} empty="No financial entries available for monthly summary."/>
