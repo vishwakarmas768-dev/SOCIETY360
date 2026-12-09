@@ -126,3 +126,20 @@ export async function updateServiceRequestStatus(formData: FormData) {
   revalidatePath("/admin/operations");
   revalidatePath("/portal");
 }
+
+
+export async function linkResidentAccount(formData: FormData) {
+  const { supabase } = await requireSuperAdmin();
+  const resident_id = String(formData.get("resident_id") ?? "");
+  const email = String(formData.get("email") ?? "").trim();
+  if (!resident_id || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    throw new Error("Select a resident and enter a valid registered email.");
+  }
+  const { error } = await supabase.rpc("link_society_resident_to_account", {
+    p_resident_id: resident_id,
+    p_email: email
+  });
+  if (error) throw new Error(error.message);
+  revalidatePath("/admin/operations");
+  revalidatePath("/portal");
+}
