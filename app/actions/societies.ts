@@ -22,23 +22,41 @@ export async function saveSocietyAction(_prev: SocietyFormState, form: FormData)
   if ("error" in auth) return { error: auth.error };
   const id = value(form, "id");
   const name = value(form, "name");
+  const email = value(form, "contact_email");
+  const phone = value(form, "contact_phone");
+  const postalCode = value(form, "postal_code");
+  const status = value(form, "status") || "onboarding";
   if (!name) return { error: "Society name is required." };
+  if (email && !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email)) {
+    return { error: "Please enter a valid contact email address." };
+  }
+  if (phone && !/^[6-9]\\d{9}$/.test(phone)) {
+    return { error: "Please enter a valid 10-digit Indian mobile number." };
+  }
+  if (postalCode && !/^\\d{6}$/.test(postalCode)) {
+    return { error: "PIN code must contain exactly 6 digits." };
+  }
+  if (!["onboarding", "active", "suspended", "archived"].includes(status)) {
+    return { error: "Please select a valid society status." };
+  }
 
+  const existingSlug = value(form, "slug");
+  const generatedSlug = name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + "-" + Math.random().toString(36).slice(2, 7);
   const payload = {
     name,
-    slug: value(form, "slug") || name.toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") + "-" + Math.random().toString(36).slice(2, 7),
+    slug: existingSlug || generatedSlug,
     registration_number: value(form, "registration_number") || null,
     contact_person_name: value(form, "contact_person_name") || null,
-    contact_phone: value(form, "contact_phone") || null,
-    contact_email: value(form, "contact_email") || null,
+    contact_phone: phone || null,
+    contact_email: email || null,
     address_line1: value(form, "address_line1") || null,
     address_line2: value(form, "address_line2") || null,
     city: value(form, "city") || null,
     state: value(form, "state") || null,
-    postal_code: value(form, "postal_code") || null,
+    postal_code: postalCode || null,
     country: "India",
     service_start_date: value(form, "service_start_date") || null,
-    status: value(form, "status") || "onboarding",
+    status,
     notes: value(form, "notes") || null,
   };
 
