@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminRecord, decideApproval } from "@/app/actions/admin-operations";
+import { createAdminRecord, decideApproval, updateComplaintStatus } from "@/app/actions/admin-operations";
 import { createApprovalRequest, decideApproval, createIncomeEntry, createMonthlyMaintenanceBills, recordMaintenancePayment, updateServiceRequestStatus } from "@/app/actions/finance-approvals";
 
 export const dynamic = "force-dynamic";
@@ -86,6 +86,7 @@ export default async function OperationsConsole() {
           {kind:"resident",title:"Add Resident",fields:[["full_name","Resident Full Name","text"],["flat_number","Flat Number","text"],["phone","Phone","tel"],["email","Email","email"]]},
           {kind:"vendor",title:"Add Vendor",fields:[["vendor_name","Vendor Name","text"],["service_category","Service Category","text"],["contact_person","Contact Person","text"],["phone","Phone","tel"],["email","Email","email"]]},
           {kind:"employee",title:"Add Society Employee",fields:[["full_name","Full Name","text"],["employee_code","Employee Code","text"],["designation","Designation","text"],["phone","Phone","tel"],["monthly_salary","Monthly Salary (₹)","number"]]},
+          {kind:"finance",title:"Add Income / Expense",fields:[["entry_type","Entry Type","text"],["entry_date","Entry Date","date"],["category","Category","text"],["amount","Amount (₹)","number"],["description","Description","text"],["reference_number","Reference Number","text"]]},
           {kind:"notice",title:"Publish Notice",fields:[["title","Notice Title","text"],["body","Notice Message","textarea"]]},
           {kind:"budget",title:"Add Budget",fields:[["category","Budget Category","text"],["financial_year","Financial Year","text"],["budget_amount","Budget Amount (₹)","number"]]}
         ].map(form => <form key={form.kind} action={createAdminRecord} style={{ border:"1px solid #e4eaf1",borderRadius:12,padding:14,display:"grid",gap:9 }}>
@@ -170,6 +171,21 @@ export default async function OperationsConsole() {
     <DataTable title="Units & Flats" rows={u} columns={[{key:"unit_number",label:"UNIT"},{key:"building_name",label:"BUILDING"},{key:"unit_type",label:"TYPE"},{key:"occupancy_status",label:"OCCUPANCY"},{key:"area_sqft",label:"AREA (SQ FT)"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No unit records yet."/>
     <DataTable title="Residents" rows={res} columns={[{key:"full_name",label:"RESIDENT"},{key:"flat_number",label:"FLAT"},{key:"phone",label:"PHONE"},{key:"email",label:"EMAIL"},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No residents registered yet."/>
     <DataTable title="Vendors" rows={ven} columns={[{key:"vendor_name",label:"VENDOR"},{key:"service_category",label:"SERVICE"},{key:"contact_person",label:"CONTACT"},{key:"phone",label:"PHONE"},{key:"contract_end",label:"CONTRACT END",render:date},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No vendors registered yet."/>
+    <section style={{ ...styles.card, marginBottom: 18, overflowX:"auto" }}>
+      <h2 style={styles.section}>Complaint Resolution Desk</h2>
+      <table style={styles.table}><thead><tr>{["COMPLAINT","SOCIETY","STATUS","ADMIN RESPONSE","UPDATE"].map(x=><th style={styles.th} key={x}>{x}</th>)}</tr></thead>
+      <tbody>{(await supabase.from("society_complaints").select("id,society_id,subject,status,admin_response,created_at").order("created_at",{ascending:false}).limit(100)).data?.map(item=><tr key={String(item.id)}>
+        <td style={styles.td}>{String(item.subject)}</td><td style={styles.td}>{String(societyName(item.society_id))}</td><td style={styles.td}>{String(item.status)}</td>
+        <td style={styles.td}>{String(item.admin_response ?? "—")}</td>
+        <td style={styles.td}><form action={updateComplaintStatus} style={{display:"flex",gap:6,flexWrap:"wrap"}}>
+          <input type="hidden" name="complaint_id" value={String(item.id)}/>
+          <select name="status" defaultValue={String(item.status)} style={{padding:7,border:"1px solid #dce4ed",borderRadius:7}}>
+            <option value="open">Open</option><option value="in_progress">In Progress</option><option value="resolved">Resolved</option><option value="closed">Closed</option>
+          </select>
+          <input name="admin_response" defaultValue={String(item.admin_response ?? "")} placeholder="Response" style={{padding:7,border:"1px solid #dce4ed",borderRadius:7,minWidth:120}}/>
+          <button style={{padding:"7px 10px",border:0,borderRadius:7,background:"#123b62",color:"#fff",fontWeight:700}}>Update</button>
+        </form></td></tr>) ?? <tr><td style={styles.td} colSpan={5}>No complaints yet.</td></tr>}</tbody></table>
+    </section>
     <DataTable title="Service Requests & Complaints" rows={req} columns={[{key:"request_number",label:"REQUEST #"},{key:"title",label:"SUBJECT"},{key:"category",label:"CATEGORY"},{key:"priority",label:"PRIORITY"},{key:"status",label:"STATUS"},{key:"due_date",label:"DUE DATE",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))},{key:"id",label:"UPDATE STATUS",render:(v,row)=><form action={updateServiceRequestStatus} style={{display:"flex",gap:5}}><input type="hidden" name="request_id" value={String(v)}/><select name="status" defaultValue={String(row.status)} style={{padding:6,border:"1px solid #dce4ed",borderRadius:6}}><option value="open">Open</option><option value="in_progress">In Progress</option><option value="on_hold">On Hold</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select><button type="submit" style={{padding:"6px 9px",background:"#173b65",color:"#fff",border:0,borderRadius:6}}>Save</button></form>}]} empty="No service requests yet."/>
     <DataTable title="Society Employees" rows={emp} columns={[{key:"full_name",label:"EMPLOYEE"},{key:"employee_code",label:"EMPLOYEE CODE"},{key:"designation",label:"DESIGNATION"},{key:"phone",label:"PHONE"},{key:"monthly_salary",label:"MONTHLY SALARY",render:money},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No employee records yet."/>
     <section style={{ ...styles.card, marginBottom: 18, overflowX:"auto" }}>
