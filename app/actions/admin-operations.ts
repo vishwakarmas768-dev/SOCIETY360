@@ -38,6 +38,7 @@ export async function createAdminRecord(formData: FormData) {
     if (!full_name) throw new Error("Employee name is required.");
     table = "society_employees"; entity = "society_employee";
     payload = { society_id, full_name, employee_code: String(formData.get("employee_code") ?? "").trim() || null, designation: String(formData.get("designation") ?? "").trim() || null, phone: String(formData.get("phone") ?? "").trim() || null, email: String(formData.get("email") ?? "").trim() || null, joining_date: String(formData.get("joining_date") ?? "") || null, monthly_salary: Number(formData.get("monthly_salary") ?? 0), status: "active" };
+    if (!Number.isFinite(Number(payload.monthly_salary)) || Number(payload.monthly_salary) < 0) throw new Error("Enter a valid non-negative monthly salary.");
   } else if (kind === "notice") {
     const title = String(formData.get("title") ?? "").trim();
     const body = String(formData.get("body") ?? "").trim();
@@ -65,7 +66,7 @@ export async function createAdminRecord(formData: FormData) {
     const { data, error } = await supabase.from(table).insert(payload).select("id").single();
     if (error) throw new Error(error.message);
     const { error: auditError } = await supabase.from("audit_logs").insert({ actor_user_id: user.id, action: "create", entity_type: entity, entity_id: data.id, details: { society_id, source: "platform_operations_console" } });
-    if (auditError) throw new Error(auditError.message);
+    if (auditError) throw new Error("Record created, but audit logging failed: " + auditError.message);
   }
   revalidatePath("/admin/operations");
   revalidatePath("/");
@@ -96,7 +97,7 @@ export async function uploadSocietyDocument(formData: FormData) {
     throw new Error(error.message);
   }
   const { error: auditError } = await supabase.from("audit_logs").insert({ actor_user_id: user.id, action: "upload_society_document", entity_type: "society_document", entity_id: data.id, details: { society_id, document_name, visibility } });
-  if (auditError) throw new Error(auditError.message);
+  if (auditError) throw new Error("Document uploaded, but audit logging failed: " + auditError.message);
   revalidatePath("/admin/operations");
 }
 
@@ -134,7 +135,8 @@ export async function updateComplaintStatus(formData: FormData) {
   if (readError || !row) throw new Error(readError?.message ?? "Complaint not found.");
   const { error } = await supabase.from("society_complaints").update({ status, admin_response: response || null, updated_at: new Date().toISOString() }).eq("id",id);
   if (error) throw new Error(error.message);
-  await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"update_status", entity_type:"society_complaint", entity_id:id, details:{society_id:row.society_id,status,admin_response:response || null} });
+  const { error: auditError } = await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"update_status", entity_type:"society_complaint", entity_id:id, details:{society_id:row.society_id,status,admin_response:response || null} });
+  if (auditError) throw new Error("Complaint updated, but audit logging failed: " + auditError.message);
   revalidatePath("/admin/operations");
 }
 
@@ -151,7 +153,8 @@ export async function saveEmployeeAttendance(formData: FormData) {
   if (!employee || !/^\d{4}-\d{2}-\d{2}$/.test(attendance_date) || !["present","absent","half_day","leave","holiday"].includes(attendance_status)) throw new Error("Invalid employee attendance details.");
   const { data, error } = await supabase.from("society_employee_attendance").upsert({ society_id: employee.society_id, employee_id, attendance_date, attendance_status, check_in: String(formData.get("check_in") ?? "") || null, check_out: String(formData.get("check_out") ?? "") || null, remarks: String(formData.get("remarks") ?? "").trim() || null, marked_by: user.id, updated_at: new Date().toISOString() }, { onConflict: "employee_id,attendance_date" }).select("id").single();
   if (error) throw new Error(error.message);
-  await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"save_employee_attendance", entity_type:"society_employee_attendance", entity_id:data.id, details:{ society_id:employee.society_id, employee_id, attendance_date, attendance_status } });
+  const { error: auditError } = await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"save_employee_attendance", entity_type:"society_employee_attendance", entity_id:data.id, details:{ society_id:employee.society_id, employee_id, attendance_date, attendance_status } });
+  if (auditError) throw new Error("Attendance saved, but audit logging failed: " + auditError.message);
   revalidatePath("/admin/operations");
 }
 
@@ -170,9 +173,14 @@ export async function createEmployeePayroll(formData: FormData) {
   const { data: employee } = await supabase.from("society_employees").select("id,society_id,monthly_salary").eq("id", employee_id).maybeSingle();
   if (!employee || !/^\d{4}-\d{2}-01$/.test(payroll_month) || !Number.isInteger(working_days) || working_days < 1 || !Number.isFinite(paid_days) || paid_days < 0 || paid_days > working_days || !Number.isFinite(deductions) || deductions < 0) throw new Error("Invalid payroll inputs.");
   const gross_salary = Number(employee.monthly_salary);
+  if (!Number.isFinite(gross_salary) || gross_salary < 0) throw new Error("Employee monthly salary is invalid.");
+  const { data: existingPayroll, error: existingError } = await supabase.from("society_employee_payroll").select("id,payment_status").eq("employee_id", employee_id).eq("payroll_month", payroll_month).maybeSingle();
+  if (existingError) throw new Error(existingError.message);
+  if (existingPayroll && existingPayroll.payment_status !== "draft") throw new Error("Approved or paid payroll cannot be regenerated. Only draft payroll can be revised.");
   const { data, error } = await supabase.from("society_employee_payroll").upsert({ society_id:employee.society_id, employee_id, payroll_month, working_days, paid_days, gross_salary, deductions, payment_status:"draft", approved_by:null, payment_date:null, payment_reference:null, updated_at:new Date().toISOString() }, { onConflict:"employee_id,payroll_month" }).select("id").single();
   if (error) throw new Error(error.message);
-  await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"create_employee_payroll_draft", entity_type:"society_employee_payroll", entity_id:data.id, details:{ society_id:employee.society_id, employee_id, payroll_month, working_days, paid_days, gross_salary, deductions } });
+  const { error: auditError } = await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"create_employee_payroll_draft", entity_type:"society_employee_payroll", entity_id:data.id, details:{ society_id:employee.society_id, employee_id, payroll_month, working_days, paid_days, gross_salary, deductions } });
+  if (auditError) throw new Error("Payroll draft saved, but audit logging failed: " + auditError.message);
   revalidatePath("/admin/operations");
 }
 
@@ -189,10 +197,13 @@ export async function updateEmployeePayrollStatus(formData: FormData) {
   if (!current) throw new Error("Payroll record not found.");
   if (status === "approved" && current.payment_status !== "draft") throw new Error("Only draft payroll can be approved.");
   if (status === "paid" && current.payment_status !== "approved") throw new Error("Payroll must be approved before marking it paid.");
-  const patch: Record<string,unknown> = status === "approved" ? { payment_status:"approved", approved_by:user.id } : { payment_status:"paid", payment_date:String(formData.get("payment_date") ?? new Date().toISOString().slice(0,10)), payment_reference:String(formData.get("payment_reference") ?? "").trim() || null };
+  const payment_date = String(formData.get("payment_date") ?? new Date().toISOString().slice(0,10));
+  if (status === "paid" && !/^\\d{4}-\\d{2}-\\d{2}$/.test(payment_date)) throw new Error("Enter a valid payment date.");
+  const patch: Record<string,unknown> = status === "approved" ? { payment_status:"approved", approved_by:user.id } : { payment_status:"paid", payment_date, payment_reference:String(formData.get("payment_reference") ?? "").trim() || null };
   const { data, error } = await supabase.from("society_employee_payroll").update({ ...patch, updated_at:new Date().toISOString() }).eq("id",id).eq("payment_status",current.payment_status).select("id,society_id").maybeSingle();
   if (error || !data) throw new Error(error?.message ?? "Payroll not found or already paid.");
-  await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"update_employee_payroll_"+status, entity_type:"society_employee_payroll", entity_id:id, details:{ society_id:data.society_id, payment_status:status } });
+  const { error: auditError } = await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"update_employee_payroll_"+status, entity_type:"society_employee_payroll", entity_id:id, details:{ society_id:data.society_id, payment_status:status } });
+  if (auditError) throw new Error("Payroll status updated, but audit logging failed: " + auditError.message);
   revalidatePath("/admin/operations");
 }
 
@@ -204,7 +215,8 @@ export async function generateOverdueMaintenanceReminders() {
   if (!role) throw new Error("Platform Super Admin permission required.");
   const { data, error } = await supabase.rpc("generate_overdue_maintenance_reminders");
   if (error) throw new Error(error.message);
-  await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"generate_overdue_maintenance_reminders", entity_type:"maintenance_bills", details:{ notifications_created:Number(data ?? 0) } });
+  const { error: auditError } = await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"generate_overdue_maintenance_reminders", entity_type:"maintenance_bills", details:{ notifications_created:Number(data ?? 0) } });
+  if (auditError) throw new Error("Reminders generated, but audit logging failed: " + auditError.message);
   revalidatePath("/admin/operations");
   revalidatePath("/portal");
 }
