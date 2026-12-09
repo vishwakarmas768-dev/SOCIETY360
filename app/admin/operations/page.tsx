@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminRecord } from "@/app/actions/admin-operations";
-import { createApprovalRequest, decideApproval, createIncomeEntry } from "@/app/actions/finance-approvals";
+import { createApprovalRequest, decideApproval, createIncomeEntry, createMonthlyMaintenanceBills, recordMaintenancePayment, updateServiceRequestStatus } from "@/app/actions/finance-approvals";
 
 export const dynamic = "force-dynamic";
 
@@ -49,7 +49,7 @@ export default async function OperationsConsole() {
     supabase.from("society_employees").select("id,society_id,full_name,employee_code,designation,phone,status,monthly_salary").order("full_name").limit(100),
     supabase.from("society_approvals").select("id,society_id,request_type,title,amount,status,created_at").order("created_at",{ascending:false}).limit(100),
     supabase.from("society_notices").select("id,society_id,title,published_at,created_at").order("created_at",{ascending:false}).limit(100),
-    supabase.from("maintenance_bills").select("id,society_id,bill_number,billing_month,amount,status,due_date").order("billing_month",{ascending:false}).limit(100),
+    supabase.from("maintenance_bills").select("id,society_id,membership_id,bill_number,billing_month,amount,status,due_date").order("billing_month",{ascending:false}).limit(100),
     supabase.from("maintenance_payments").select("id,society_id,bill_id,amount,payment_date,payment_method,transaction_reference").order("payment_date",{ascending:false}).limit(100),
     supabase.from("society_financial_entries").select("id,society_id,entry_type,entry_date,category,description,amount,reference_number").order("entry_date",{ascending:false}).limit(100),
     supabase.from("society_budgets").select("id,society_id,financial_year,category,budget_amount").order("financial_year",{ascending:false}).limit(100),
@@ -134,12 +134,42 @@ export default async function OperationsConsole() {
         </form>
       </div>
     </section>
+    <section style={{...styles.card,marginBottom:18}}>
+      <h2 style={styles.section}>Maintenance Billing & Collections</h2>
+      <p style={{...styles.muted,marginBottom:14}}>Generate monthly bills for all active society memberships. Duplicate bills for the same member and month are skipped.</p>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(260px,1fr))",gap:14}}>
+        <form action={createMonthlyMaintenanceBills} style={{border:"1px solid #e4eaf1",borderRadius:12,padding:14,display:"grid",gap:9}}>
+          <b style={{fontSize:14,color:"#173b65"}}>Generate Monthly Bills</b>
+          <select name="society_id" required defaultValue="" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}>
+            <option value="" disabled>Select Society</option>{s.map(x=><option key={String(x.id)} value={String(x.id)}>{String(x.name)}</option>)}
+          </select>
+          <input name="billing_month" type="month" required style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <input name="amount" type="number" min="1" step="0.01" required placeholder="Maintenance per member (₹)" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <input name="due_date" type="date" aria-label="Due date" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <input name="description" placeholder="Bill description" defaultValue="Monthly maintenance" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <button type="submit" disabled={s.length===0} style={{padding:10,border:0,borderRadius:8,background:"#173b65",color:"#fff",fontWeight:700}}>Generate Bills</button>
+        </form>
+        <form action={recordMaintenancePayment} style={{border:"1px solid #e4eaf1",borderRadius:12,padding:14,display:"grid",gap:9}}>
+          <b style={{fontSize:14,color:"#173b65"}}>Record Maintenance Payment</b>
+          <select name="bill_id" required defaultValue="" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}>
+            <option value="" disabled>Select Bill</option>{bil.filter(x=>String(x.status)!=="paid").map(x=><option key={String(x.id)} value={String(x.id)}>{String(x.bill_number)} · {societyName(x.society_id)} · {money(x.amount)}</option>)}
+          </select>
+          <input name="amount" type="number" min="0.01" step="0.01" required placeholder="Payment amount (₹)" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <input name="payment_date" type="date" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <select name="payment_method" defaultValue="bank_transfer" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}>
+            <option value="bank_transfer">Bank Transfer</option><option value="upi">UPI</option><option value="cash">Cash</option><option value="cheque">Cheque</option><option value="online">Online</option>
+          </select>
+          <input name="transaction_reference" placeholder="Transaction / receipt reference" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <button type="submit" disabled={bil.filter(x=>String(x.status)!=="paid").length===0} style={{padding:10,border:0,borderRadius:8,background:"#087d72",color:"#fff",fontWeight:700}}>Save Payment</button>
+        </form>
+      </div>
+    </section>
     <DataTable title="Pending & Recent Approvals" rows={app} columns={[{key:"title",label:"REQUEST"},{key:"amount",label:"AMOUNT",render:money},{key:"status",label:"STATUS"},{key:"created_at",label:"RAISED",render:date},{key:"id",label:"DECISION",render:(v,row)=>String(row.status)==="pending" ? <form action={decideApproval} style={{display:"flex",gap:6,flexWrap:"wrap"}}><input type="hidden" name="approval_id" value={String(v)}/><input name="decision_note" placeholder="Decision note" style={{width:120,padding:6,border:"1px solid #dce4ed",borderRadius:6}}/><button name="decision" value="approved" style={{padding:"6px 9px",background:"#087d72",color:"#fff",border:0,borderRadius:6}}>Approve</button><button name="decision" value="rejected" style={{padding:"6px 9px",background:"#a33",color:"#fff",border:0,borderRadius:6}}>Reject</button></form> : "—"}]} empty="No approval requests yet."/>
     <DataTable title="Society Directory" rows={s} columns={[{key:"name",label:"SOCIETY"},{key:"city",label:"CITY"},{key:"state",label:"STATE"},{key:"status",label:"STATUS",render:v=>String(v??"—").toUpperCase()}]} empty="No societies registered yet."/>
     <DataTable title="Units & Flats" rows={u} columns={[{key:"unit_number",label:"UNIT"},{key:"building_name",label:"BUILDING"},{key:"unit_type",label:"TYPE"},{key:"occupancy_status",label:"OCCUPANCY"},{key:"area_sqft",label:"AREA (SQ FT)"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No unit records yet."/>
     <DataTable title="Residents" rows={res} columns={[{key:"full_name",label:"RESIDENT"},{key:"flat_number",label:"FLAT"},{key:"phone",label:"PHONE"},{key:"email",label:"EMAIL"},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No residents registered yet."/>
     <DataTable title="Vendors" rows={ven} columns={[{key:"vendor_name",label:"VENDOR"},{key:"service_category",label:"SERVICE"},{key:"contact_person",label:"CONTACT"},{key:"phone",label:"PHONE"},{key:"contract_end",label:"CONTRACT END",render:date},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No vendors registered yet."/>
-    <DataTable title="Service Requests & Complaints" rows={req} columns={[{key:"request_number",label:"REQUEST #"},{key:"title",label:"SUBJECT"},{key:"category",label:"CATEGORY"},{key:"priority",label:"PRIORITY"},{key:"status",label:"STATUS"},{key:"due_date",label:"DUE DATE",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No service requests yet."/>
+    <DataTable title="Service Requests & Complaints" rows={req} columns={[{key:"request_number",label:"REQUEST #"},{key:"title",label:"SUBJECT"},{key:"category",label:"CATEGORY"},{key:"priority",label:"PRIORITY"},{key:"status",label:"STATUS"},{key:"due_date",label:"DUE DATE",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))},{key:"id",label:"UPDATE STATUS",render:(v,row)=><form action={updateServiceRequestStatus} style={{display:"flex",gap:5}}><input type="hidden" name="request_id" value={String(v)}/><select name="status" defaultValue={String(row.status)} style={{padding:6,border:"1px solid #dce4ed",borderRadius:6}}><option value="open">Open</option><option value="in_progress">In Progress</option><option value="on_hold">On Hold</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select><button type="submit" style={{padding:"6px 9px",background:"#173b65",color:"#fff",border:0,borderRadius:6}}>Save</button></form>}]} empty="No service requests yet."/>
     <DataTable title="Society Employees" rows={emp} columns={[{key:"full_name",label:"EMPLOYEE"},{key:"employee_code",label:"EMPLOYEE CODE"},{key:"designation",label:"DESIGNATION"},{key:"phone",label:"PHONE"},{key:"monthly_salary",label:"MONTHLY SALARY",render:money},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No employee records yet."/>
     <DataTable title="Approvals" rows={app} columns={[{key:"title",label:"REQUEST"},{key:"request_type",label:"TYPE"},{key:"amount",label:"AMOUNT",render:money},{key:"status",label:"STATUS"},{key:"created_at",label:"RAISED ON",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No approvals raised yet."/>
     <DataTable title="Maintenance Bills" rows={bil} columns={[{key:"bill_number",label:"BILL #"},{key:"billing_month",label:"BILL MONTH",render:date},{key:"amount",label:"AMOUNT",render:money},{key:"status",label:"STATUS"},{key:"due_date",label:"DUE DATE",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No maintenance bills yet."/>
