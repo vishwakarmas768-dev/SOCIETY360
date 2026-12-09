@@ -198,7 +198,7 @@ export async function updateEmployeePayrollStatus(formData: FormData) {
   if (status === "approved" && current.payment_status !== "draft") throw new Error("Only draft payroll can be approved.");
   if (status === "paid" && current.payment_status !== "approved") throw new Error("Payroll must be approved before marking it paid.");
   const payment_date = String(formData.get("payment_date") ?? new Date().toISOString().slice(0,10));
-  if (status === "paid" && !/^\\d{4}-\\d{2}-\\d{2}$/.test(payment_date)) throw new Error("Enter a valid payment date.");
+  if (status === "paid" && !new RegExp("^[0-9]{4}-[0-9]{2}-[0-9]{2}$").test(payment_date)) throw new Error("Enter a valid payment date.");
   const patch: Record<string,unknown> = status === "approved" ? { payment_status:"approved", approved_by:user.id } : { payment_status:"paid", payment_date, payment_reference:String(formData.get("payment_reference") ?? "").trim() || null };
   const { data, error } = await supabase.from("society_employee_payroll").update({ ...patch, updated_at:new Date().toISOString() }).eq("id",id).eq("payment_status",current.payment_status).select("id,society_id").maybeSingle();
   if (error || !data) throw new Error(error?.message ?? "Payroll not found or already paid.");
