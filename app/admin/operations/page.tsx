@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminRecord, updateComplaintStatus, uploadSocietyDocument, saveEmployeeAttendance, createEmployeePayroll, updateEmployeePayrollStatus } from "@/app/actions/admin-operations";
+import { createAdminRecord, updateComplaintStatus, uploadSocietyDocument, saveEmployeeAttendance, createEmployeePayroll, updateEmployeePayrollStatus, generateOverdueMaintenanceReminders } from "@/app/actions/admin-operations";
 import { createApprovalRequest, decideApproval, createIncomeEntry, createMonthlyMaintenanceBills, recordMaintenancePayment, updateServiceRequestStatus, linkResidentAccount } from "@/app/actions/finance-approvals";
 
 export const dynamic = "force-dynamic";
@@ -250,7 +250,7 @@ export default async function OperationsConsole() {
     </section>
     <DataTable title="Approvals" rows={app} columns={[{key:"title",label:"REQUEST"},{key:"request_type",label:"TYPE"},{key:"amount",label:"AMOUNT",render:money},{key:"status",label:"STATUS"},{key:"created_at",label:"RAISED ON",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No approvals raised yet."/>
     <section style={{...styles.card,marginBottom:18,overflowX:"auto"}}>
-      <h2 style={styles.section}>Maintenance Payment Reconciliation</h2>
+      <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",gap:12,flexWrap:"wrap"}}><h2 style={styles.section}>Maintenance Payment Reconciliation</h2><form action={generateOverdueMaintenanceReminders}><button type="submit" style={{border:0,borderRadius:8,padding:"10px 14px",background:"#0f766e",color:"#fff",fontWeight:700,cursor:"pointer"}}>Generate Overdue Reminders</button></form></div><p style={styles.muted}>Admin-triggered in-app reminders for overdue bills with outstanding balances. Duplicate reminders are prevented. Run this after payment updates; automatic scheduled delivery is not enabled yet.</p>
       <p style={styles.muted}>Bill-wise collection status based on recorded payments. This report uses database-side aggregation across all recorded bills and payments.</p>
       <div style={styles.grid}>
         {[[ "Total billed",reconciliationTotals.billed ],[ "Received",reconciliationTotals.paid ],[ "Outstanding",reconciliationTotals.outstanding ]].map(([label,value])=><article style={styles.card} key={String(label)}><div style={styles.title}>{label}</div><div style={styles.value}>{money(value)}</div></article>)}
