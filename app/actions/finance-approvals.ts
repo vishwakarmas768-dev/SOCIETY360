@@ -63,7 +63,7 @@ export async function createMonthlyMaintenanceBills(formData: FormData) {
   const amount = Number(formData.get("amount") ?? 0);
   const due_date = String(formData.get("due_date") ?? "") || null;
   const description = String(formData.get("description") ?? "").trim() || "Monthly maintenance";
-  if (!society_id || !/^\\d{4}-\\d{2}$/.test(billing_month) || !Number.isFinite(amount) || amount <= 0) {
+  if (!society_id || !/^\d{4}-\d{2}$/.test(billing_month) || !Number.isFinite(amount) || amount <= 0) {
     throw new Error("Select society, billing month and a valid maintenance amount.");
   }
   const monthDate = billing_month + "-01";
