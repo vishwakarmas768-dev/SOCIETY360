@@ -77,3 +77,15 @@ export async function updateMemberProfile(formData: FormData) {
   revalidatePath("/portal");
   redirect("/portal?success=Profile%20updated%20successfully");
 }
+
+export async function markNotificationRead(formData: FormData) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) redirect("/login");
+  const notificationId = String(formData.get("notification_id") ?? "");
+  if (!/^[0-9a-f-]{36}$/i.test(notificationId)) redirect("/portal?error=Invalid%20notification");
+  const { error } = await supabase.rpc("mark_society_notification_read", { p_notification_id: notificationId });
+  if (error) redirect("/portal?error=Unable%20to%20update%20notification");
+  revalidatePath("/portal");
+  redirect("/portal?success=Notification%20marked%20as%20read");
+}
