@@ -71,21 +71,21 @@ export async function createMonthlyMaintenanceBills(formData: FormData) {
     .from("society_memberships").select("id").eq("society_id", society_id).eq("status", "active");
   if (memberError) throw new Error(memberError.message);
   if (!members?.length) throw new Error("No active member accounts found for this society.");
-  const { data: existing, error: existingError } = await supabase
-    .from("maintenance_bills").select("membership_id").eq("society_id", society_id).eq("billing_month", monthDate);
-  if (existingError) throw new Error(existingError.message);
-  const already = new Set((existing ?? []).map(x => x.membership_id));
-  const rows = members.filter(m => !already.has(m.id)).map(m => ({
+  const rows = members.map(m => ({
     society_id, membership_id: m.id, billing_month: monthDate, amount, due_date, description,
     bill_number: "MNT-" + billing_month.replace("-", "") + "-" + m.id.replaceAll("-", "").slice(-8).toUpperCase(),
     status: "unpaid"
   }));
-  if (!rows.length) throw new Error("Bills already exist for all active members for this month.");
-  const { error } = await supabase.from("maintenance_bills").insert(rows);
-  if (error) throw new Error(error.message);
+  const { data: inserted, error: insertError } = await supabase
+    .from("maintenance_bills")
+    .upsert(rows, { onConflict: "society_id,membership_id,billing_month", ignoreDuplicates: true })
+    .select("id");
+  if (insertError) throw new Error(insertError.message);
+  const createdCount = inserted?.length ?? 0;
+  if (!createdCount) throw new Error("Bills already exist for all active members for this month.");
   await supabase.from("audit_logs").insert({
     actor_user_id: user.id, action: "generate_monthly_maintenance_bills",
-    entity_type: "maintenance_bill_batch", details: { society_id, billing_month: monthDate, amount, created_count: rows.length }
+    entity_type: "maintenance_bill_batch", details: { society_id, billing_month: monthDate, amount, created_count: createdCount }
   });
   revalidatePath("/admin/operations");
   revalidatePath("/portal");
