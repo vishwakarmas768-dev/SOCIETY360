@@ -83,11 +83,14 @@ export default async function OperationsConsole() {
   const now = new Date();
   const fyStartYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear()-1;
   const currentFY = `${fyStartYear}-${String(fyStartYear+1).slice(-2)}`;
-  const budgetActual = bud.filter(x=>String(x.financial_year)===currentFY).map(b=>{
+  const budgetActual: { society_id: string; category: string; budget_amount: number; actual: number; variance: number; utilization: number }[] = bud.filter(x=>String(x.financial_year)===currentFY).map(b=>{
     const start = new Date(fyStartYear,3,1);
     const end = new Date(fyStartYear+1,3,1);
-    const actual = fin.filter(f=>f.society_id===b.society_id && f.entry_type==="expense" && String(f.category).toLowerCase()===String(b.category).toLowerCase() && new Date(String(f.entry_date))>=start && new Date(String(f.entry_date))<end).reduce((sum,f)=>sum+Number(f.amount??0),0);
-    return {...b,actual,variance:Number(b.budget_amount)-actual,utilization:Number(b.budget_amount)>0?actual/Number(b.budget_amount)*100:0};
+    const societyId = String(b.society_id ?? "");
+    const category = String(b.category ?? "");
+    const budgetAmount = Number(b.budget_amount ?? 0);
+    const actual = fin.filter(f=>String(f.society_id)===societyId && f.entry_type==="expense" && String(f.category).toLowerCase()===category.toLowerCase() && new Date(String(f.entry_date))>=start && new Date(String(f.entry_date))<end).reduce((sum,f)=>sum+Number(f.amount??0),0);
+    return {society_id:societyId,category,budget_amount:budgetAmount,actual,variance:budgetAmount-actual,utilization:budgetAmount>0?actual/budgetAmount*100:0};
   });
 
 
