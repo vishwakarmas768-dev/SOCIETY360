@@ -112,15 +112,28 @@ export async function updateServiceRequestStatus(formData: FormData) {
   const { supabase, user } = await requireSuperAdmin();
   const id = String(formData.get("request_id") ?? "");
   const status = String(formData.get("status") ?? "");
+  const assigned_to = String(formData.get("assigned_to") ?? "") || null;
+  const vendor_id = String(formData.get("vendor_id") ?? "") || null;
   const allowed = ["open", "in_progress", "on_hold", "resolved", "closed"];
-  if (!id || !allowed.includes(status)) throw new Error("Invalid service request status.");
-  const { data, error } = await supabase.from("society_service_requests")
-    .update({ status, resolved_at: ["resolved", "closed"].includes(status) ? new Date().toISOString() : null, updated_at: new Date().toISOString() })
-    .eq("id", id).select("id,society_id").single();
+  if (!id || !allowed.includes(status)) throw new Error("Invalid service request update.");
+  const { data: request, error: readError } = await supabase.from("society_service_requests")
+    .select("id,society_id").eq("id", id).single();
+  if (readError || !request) throw new Error(readError?.message ?? "Service request not found.");
+  if (assigned_to) {
+    const { data: employee, error } = await supabase.from("society_employees").select("id").eq("id", assigned_to).eq("society_id", request.society_id).maybeSingle();
+    if (error || !employee) throw new Error("Selected employee does not belong to this society.");
+  }
+  if (vendor_id) {
+    const { data: vendor, error } = await supabase.from("society_vendors").select("id").eq("id", vendor_id).eq("society_id", request.society_id).maybeSingle();
+    if (error || !vendor) throw new Error("Selected vendor does not belong to this society.");
+  }
+  const { error } = await supabase.from("society_service_requests")
+    .update({ status, assigned_to, vendor_id, resolved_at: ["resolved", "closed"].includes(status) ? new Date().toISOString() : null, updated_at: new Date().toISOString() })
+    .eq("id", id);
   if (error) throw new Error(error.message);
   const { error: auditError } = await supabase.from("audit_logs").insert({
-    actor_user_id: user.id, action: "update_service_request_status", entity_type: "society_service_request",
-    entity_id: id, details: { society_id: data.society_id, status }
+    actor_user_id: user.id, action: "update_service_request_assignment_status", entity_type: "society_service_request",
+    entity_id: id, details: { society_id: request.society_id, status, assigned_to, vendor_id }
   });
   if (auditError) throw new Error(auditError.message);
   revalidatePath("/admin/operations");
