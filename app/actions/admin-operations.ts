@@ -152,7 +152,8 @@ export async function createEmployeePayroll(formData: FormData) {
   const { data: role } = await supabase.from("user_roles").select("role").eq("user_id", user.id).eq("role", "platform_super_admin").maybeSingle();
   if (!role) throw new Error("Platform Super Admin permission required.");
   const employee_id = String(formData.get("employee_id") ?? "");
-  const payroll_month = String(formData.get("payroll_month") ?? "");
+  const payrollMonthInput = String(formData.get("payroll_month") ?? "");
+  const payroll_month = /^\\d{4}-\\d{2}$/.test(payrollMonthInput) ? payrollMonthInput + "-01" : payrollMonthInput;
   const working_days = Number(formData.get("working_days") ?? 0);
   const paid_days = Number(formData.get("paid_days") ?? 0);
   const deductions = Number(formData.get("deductions") ?? 0);
@@ -174,8 +175,12 @@ export async function updateEmployeePayrollStatus(formData: FormData) {
   const id = String(formData.get("payroll_id") ?? "");
   const status = String(formData.get("payment_status") ?? "");
   if (!id || !["approved","paid"].includes(status)) throw new Error("Invalid payroll status.");
+  const { data: current } = await supabase.from("society_employee_payroll").select("id,society_id,payment_status").eq("id",id).maybeSingle();
+  if (!current) throw new Error("Payroll record not found.");
+  if (status === "approved" && current.payment_status !== "draft") throw new Error("Only draft payroll can be approved.");
+  if (status === "paid" && current.payment_status !== "approved") throw new Error("Payroll must be approved before marking it paid.");
   const patch: Record<string,unknown> = status === "approved" ? { payment_status:"approved", approved_by:user.id } : { payment_status:"paid", payment_date:String(formData.get("payment_date") ?? new Date().toISOString().slice(0,10)), payment_reference:String(formData.get("payment_reference") ?? "").trim() || null };
-  const { data, error } = await supabase.from("society_employee_payroll").update({ ...patch, updated_at:new Date().toISOString() }).eq("id",id).neq("payment_status","paid").select("id,society_id").maybeSingle();
+  const { data, error } = await supabase.from("society_employee_payroll").update({ ...patch, updated_at:new Date().toISOString() }).eq("id",id).eq("payment_status",current.payment_status).select("id,society_id").maybeSingle();
   if (error || !data) throw new Error(error?.message ?? "Payroll not found or already paid.");
   await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"update_employee_payroll_"+status, entity_type:"society_employee_payroll", entity_id:id, details:{ society_id:data.society_id, payment_status:status } });
   revalidatePath("/admin/operations");
