@@ -108,17 +108,17 @@ export async function decideApproval(formData: FormData) {
   const id = String(formData.get("approval_id") ?? "");
   const decision = String(formData.get("decision") ?? "");
   const note = String(formData.get("decision_note") ?? "").trim();
-  if (!id || !["approved","rejected"].includes(decision)) throw new Error("Invalid approval decision.");
-  const { data: current, error: readError } = await supabase.from("society_approvals").select("id,status,society_id,title").eq("id",id).single();
-  if (readError || !current) throw new Error(readError?.message ?? "Approval not found.");
-  if (current.status !== "pending") throw new Error("This approval has already been processed.");
-  const { error } = await supabase.from("society_approvals").update({ status: decision, decision_by: user.id, decision_note: note || null, decided_at: new Date().toISOString() }).eq("id",id).eq("status","pending");
+  if (!id || !["approved", "rejected"].includes(decision)) throw new Error("Invalid approval decision.");
+  const { error } = await supabase.rpc("decide_society_expense_approval", {
+    p_approval_id: id,
+    p_decision: decision,
+    p_decision_note: note || null
+  });
   if (error) throw new Error(error.message);
-  await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:decision, entity_type:"society_approval", entity_id:id, details:{ society_id:current.society_id, title:current.title, decision_note:note || null } });
   revalidatePath("/admin/operations");
+  revalidatePath("/");
 }
-
-
+ 
 export async function updateComplaintStatus(formData: FormData) {
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
