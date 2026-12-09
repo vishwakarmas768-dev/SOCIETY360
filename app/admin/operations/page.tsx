@@ -59,7 +59,7 @@ export default async function OperationsConsole() {
     return r.data ?? [];
   };
   const s=list(societies,"societies"), u=list(units,"units"), res=list(residents,"residents"), ven=list(vendors,"vendors"), req=list(requests,"requests"), emp=list(employees,"employees"), app=list(approvals,"approvals"), not=list(notices,"notices"), bil=list(bills,"bills"), pay=list(payments,"payments"), fin=list(finances,"finances"), bud=list(budgets,"budgets"), sub=list(subscriptions,"subscriptions"), docs=list(documents,"documents"), audit=list(logs,"audit");
-  const societyName = (id: unknown) => s.find(x => x.id === id)?.name ?? "Society";
+  const societyName = (id: unknown): string => String(s.find(x => x.id === id)?.name ?? "Society");
   const openReq = req.filter(x => !["resolved","closed","completed"].includes(String(x.status).toLowerCase())).length;
   const pendingApprovals = app.filter(x => String(x.status).toLowerCase() === "pending").length;
   const totalIncome = fin.filter(x => x.entry_type === "income").reduce((a,x)=>a+Number(x.amount ?? 0),0);
