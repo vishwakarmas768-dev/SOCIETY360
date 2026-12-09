@@ -2,7 +2,7 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminRecord, updateComplaintStatus, uploadSocietyDocument, saveEmployeeAttendance, createEmployeePayroll, updateEmployeePayrollStatus, generateOverdueMaintenanceReminders } from "@/app/actions/admin-operations";
-import { createApprovalRequest, decideApproval, createIncomeEntry, createMonthlyMaintenanceBills, recordMaintenancePayment, updateServiceRequestStatus, linkResidentAccount, createSocietySubscription } from "@/app/actions/finance-approvals";
+import { createApprovalRequest, decideApproval, createIncomeEntry, createMonthlyMaintenanceBills, recordMaintenancePayment, updateServiceRequestStatus, linkResidentAccount, createSocietySubscription, updateSocietySubscriptionStatus } from "@/app/actions/finance-approvals";
 
 export const dynamic = "force-dynamic";
 
@@ -280,6 +280,22 @@ export default async function OperationsConsole() {
         <label style={{...styles.muted,gridColumn:"1 / -1"}}>Agreement notes<input name="notes" maxLength={1000} placeholder="Define commission calculation base / approved agreement reference" style={{display:"block",width:"100%",padding:9,border:"1px solid #dce4ed",borderRadius:7}}/></label>
         <button type="submit" disabled={s.length===0} style={{padding:10,background:"#173b65",color:"#fff",border:0,borderRadius:7,fontWeight:700}}>Save Subscription</button>
       </form>
+    </section>
+    <section style={{...styles.card,marginBottom:18,overflowX:"auto"}}>
+      <h2 style={styles.section}>Subscription Lifecycle Management</h2>
+      <p style={styles.muted}>Change status only after the agreement or payment position is reviewed. Every status change is recorded in the audit trail.</p>
+      <table style={styles.table}><thead><tr>{["SOCIETY","PLAN","CURRENT STATUS","UPDATE STATUS"].map(x=><th style={styles.th} key={x}>{x}</th>)}</tr></thead>
+        <tbody>{sub.length ? sub.map(item=><tr key={String(item.id)}>
+          <td style={styles.td}>{societyName(item.society_id)}</td><td style={styles.td}>{String(item.plan_name)}</td><td style={styles.td}>{String(item.status).toUpperCase()}</td>
+          <td style={styles.td}><form action={updateSocietySubscriptionStatus} style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+            <input type="hidden" name="subscription_id" value={String(item.id)}/>
+            <select name="status" defaultValue={String(item.status)} style={{padding:8,border:"1px solid #dce4ed",borderRadius:7}}>
+              <option value="trial">Trial</option><option value="active">Active</option><option value="past_due">Past due</option><option value="cancelled">Cancelled</option>
+            </select>
+            <button type="submit" style={{padding:"8px 11px",background:"#173b65",color:"#fff",border:0,borderRadius:7,fontWeight:700}}>Update</button>
+          </form></td>
+        </tr>) : <tr><td style={styles.td} colSpan={4}>No subscriptions to update.</td></tr>}</tbody>
+      </table>
     </section>
     <DataTable title="Subscriptions & Commission" rows={sub} columns={[{key:"plan_name",label:"PLAN"},{key:"billing_cycle",label:"BILLING CYCLE"},{key:"base_amount",label:"BASE AMOUNT",render:money},{key:"commission_rate",label:"COMMISSION",render:v=>String(v??0)+"%"},{key:"start_date",label:"START",render:date},{key:"end_date",label:"END",render:date},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No subscription agreements yet."/>
     <DataTable title="Notices" rows={not} columns={[{key:"title",label:"NOTICE"},{key:"published_at",label:"PUBLISHED",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No notices published yet."/>
