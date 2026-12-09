@@ -44,6 +44,13 @@ export async function createAdminRecord(formData: FormData) {
     if (!full_name) throw new Error("Employee name is required.");
     table = "society_employees"; entity = "society_employee";
     payload = { society_id, full_name, employee_code: String(formData.get("employee_code") ?? "").trim() || null, designation: String(formData.get("designation") ?? "").trim() || null, phone: String(formData.get("phone") ?? "").trim() || null, email: String(formData.get("email") ?? "").trim() || null, joining_date: String(formData.get("joining_date") ?? "") || null, monthly_salary: Number(formData.get("monthly_salary") ?? 0), status: "active" };
+  } else if (kind === "finance") {
+    const category = String(formData.get("category") ?? "").trim();
+    const amount = Number(formData.get("amount") ?? 0);
+    const entry_type = String(formData.get("entry_type") ?? "");
+    if (!category || !Number.isFinite(amount) || amount <= 0 || !["income","expense"].includes(entry_type)) throw new Error("Enter valid financial entry details.");
+    table = "society_financial_entries"; entity = "society_financial_entry";
+    payload = { society_id, entry_type, entry_date: String(formData.get("entry_date") ?? new Date().toISOString().slice(0,10)), category, description: String(formData.get("description") ?? "").trim() || null, amount, reference_number: String(formData.get("reference_number") ?? "").trim() || null };
   } else if (kind === "notice") {
     const title = String(formData.get("title") ?? "").trim();
     const body = String(formData.get("body") ?? "").trim();
@@ -84,5 +91,24 @@ export async function decideApproval(formData: FormData) {
   const { error } = await supabase.from("society_approvals").update({ status: decision, decision_by: user.id, decision_note: note || null, decided_at: new Date().toISOString() }).eq("id",id).eq("status","pending");
   if (error) throw new Error(error.message);
   await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:decision, entity_type:"society_approval", entity_id:id, details:{ society_id:current.society_id, title:current.title, decision_note:note || null } });
+  revalidatePath("/admin/operations");
+}
+
+
+export async function updateComplaintStatus(formData: FormData) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("Please sign in again.");
+  const { data: role } = await supabase.from("user_roles").select("role").eq("user_id", user.id).eq("role", "platform_super_admin").maybeSingle();
+  if (!role) throw new Error("Only Platform Super Admin can update complaints.");
+  const id = String(formData.get("complaint_id") ?? "");
+  const status = String(formData.get("status") ?? "");
+  const response = String(formData.get("admin_response") ?? "").trim();
+  if (!id || !["open","in_progress","resolved","closed"].includes(status)) throw new Error("Invalid complaint update.");
+  const { data: row, error: readError } = await supabase.from("society_complaints").select("id,society_id,subject,status").eq("id",id).single();
+  if (readError || !row) throw new Error(readError?.message ?? "Complaint not found.");
+  const { error } = await supabase.from("society_complaints").update({ status, admin_response: response || null, updated_at: new Date().toISOString() }).eq("id",id);
+  if (error) throw new Error(error.message);
+  await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"update_status", entity_type:"society_complaint", entity_id:id, details:{society_id:row.society_id,status,admin_response:response || null} });
   revalidatePath("/admin/operations");
 }
