@@ -64,45 +64,27 @@ export default async function OperationsConsole() {
     return r.data ?? [];
   };
   const s=list(societies,"societies"), u=list(units,"units"), res=list(residents,"residents"), ven=list(vendors,"vendors"), req=list(requests,"requests"), emp=list(employees,"employees"), att=list(attendance,"attendance"), payr=list(payroll,"payroll"), app=list(approvals,"approvals"), not=list(notices,"notices"), bil=list(bills,"bills"), pay=list(payments,"payments"), fin=list(finances,"finances"), bud=list(budgets,"budgets"), sub=list(subscriptions,"subscriptions"), docs=list(documents,"documents"), audit=list(logs,"audit");
+  const [{ data: financeMonthRows, error: financeMonthError }, { data: budgetRows, error: budgetRowsError }, { data: reconciliationRows, error: reconciliationError }] = await Promise.all([
+    supabase.from("society_finance_monthly_summary").select("society_id,month,income,expense,entry_count").order("month",{ascending:false}),
+    supabase.from("society_budget_actual_summary").select("society_id,financial_year,category,budget_amount,actual_expense,balance,utilization").order("financial_year",{ascending:false}),
+    supabase.from("society_maintenance_reconciliation").select("id,society_id,bill_number,billing_month,billed_amount,received_amount,outstanding_amount,due_date,reconciliation_status").order("billing_month",{ascending:false})
+  ]);
+  if (financeMonthError) console.error("Monthly finance summary failed:",financeMonthError.message);
+  if (budgetRowsError) console.error("Budget actual summary failed:",budgetRowsError.message);
+  if (reconciliationError) console.error("Maintenance reconciliation failed:",reconciliationError.message);
   const societyName = (id: unknown): string => String(s.find(x => x.id === id)?.name ?? "Society");
   const openReq = req.filter(x => !["resolved","closed","completed"].includes(String(x.status).toLowerCase())).length;
   const pendingApprovals = app.filter(x => String(x.status).toLowerCase() === "pending").length;
   const totalIncome = fin.filter(x => x.entry_type === "income").reduce((a,x)=>a+Number(x.amount ?? 0),0);
   const totalExpense = fin.filter(x => x.entry_type === "expense").reduce((a,x)=>a+Number(x.amount ?? 0),0);
-  const monthlyFinance = new Map<string,{income:number;expense:number;count:number}>();
-  fin.forEach(x => {
-    const month = String(x.entry_date ?? "").slice(0,7);
-    if (!month) return;
-    const row = monthlyFinance.get(month) ?? {income:0,expense:0,count:0};
-    if (x.entry_type === "income") row.income += Number(x.amount ?? 0);
-    if (x.entry_type === "expense") row.expense += Number(x.amount ?? 0);
-    row.count += 1;
-    monthlyFinance.set(month,row);
-  });
-  const financeMonths = [...monthlyFinance.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([month,v])=>({id:month,month,income:v.income,expense:v.expense,net:v.income-v.expense,count:v.count}));
+  const financeMonths = (financeMonthRows ?? []).map(x=>({id:String(x.society_id)+"-"+String(x.month),month:String(x.month).slice(0,7),income:Number(x.income??0),expense:Number(x.expense??0),net:Number(x.income??0)-Number(x.expense??0),count:Number(x.entry_count??0),society_id:String(x.society_id)}));
   const now = new Date();
   const fyStartYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear()-1;
   const currentFY = `${fyStartYear}-${String(fyStartYear+1).slice(-2)}`;
-  const budgetActual: { society_id: string; category: string; budget_amount: number; actual: number; variance: number; utilization: number }[] = bud.filter(x=>String(x.financial_year)===currentFY).map(b=>{
-    const start = new Date(fyStartYear,3,1);
-    const end = new Date(fyStartYear+1,3,1);
-    const societyId = String(b.society_id ?? "");
-    const category = String(b.category ?? "");
-    const budgetAmount = Number(b.budget_amount ?? 0);
-    const actual = fin.filter(f=>String(f.society_id)===societyId && f.entry_type==="expense" && String(f.category).toLowerCase()===category.toLowerCase() && new Date(String(f.entry_date))>=start && new Date(String(f.entry_date))<end).reduce((sum,f)=>sum+Number(f.amount??0),0);
-    return {society_id:societyId,category,budget_amount:budgetAmount,actual,variance:budgetAmount-actual,utilization:budgetAmount>0?actual/budgetAmount*100:0};
-  });
-
-
-  const billReconciliation = bil.map(b=>{
-    const paid = pay.filter(p=>String(p.bill_id)===String(b.id)).reduce((sum,p)=>sum+Number(p.amount??0),0);
-    const billed = Number(b.amount??0);
-    const outstanding = Math.max(0,billed-paid);
-    const status = outstanding<=0 ? "Paid" : paid>0 ? "Partially Paid" : new Date(String(b.due_date))<new Date(new Date().toDateString()) ? "Overdue" : "Unpaid";
-    return {id:String(b.id),bill_number:String(b.bill_number??"—"),society_id:String(b.society_id??""),billing_month:String(b.billing_month??""),amount:billed,paid,outstanding,due_date:String(b.due_date??""),status};
-  });
+  const budgetActual = (budgetRows ?? []).filter(x=>String(x.financial_year)===currentFY).map(x=>({society_id:String(x.society_id),category:String(x.category),budget_amount:Number(x.budget_amount??0),actual:Number(x.actual_expense??0),variance:Number(x.balance??0),utilization:Number(x.utilization??0)}));
+  const billReconciliation = (reconciliationRows ?? []).map(b=>({id:String(b.id),bill_number:String(b.bill_number??"—"),society_id:String(b.society_id??""),billing_month:String(b.billing_month??""),amount:Number(b.billed_amount??0),paid:Number(b.received_amount??0),outstanding:Number(b.outstanding_amount??0),due_date:String(b.due_date??""),status:String(b.reconciliation_status??"").replaceAll("_"," ").replace(/^./,x=>x.toUpperCase())}));
   const reconciliationTotals = billReconciliation.reduce((a,b)=>({billed:a.billed+b.amount,paid:a.paid+b.paid,outstanding:a.outstanding+b.outstanding}),{billed:0,paid:0,outstanding:0});
-  const errors = [societies,units,residents,vendors,requests,employees,attendance,payroll,approvals,notices,bills,payments,finances,budgets,subscriptions,documents,logs].filter(x=>x.error).length;
+  const errors = [societies,units,residents,vendors,requests,employees,attendance,payroll,approvals,notices,bills,payments,finances,budgets,subscriptions,documents,logs].filter(x=>x.error).length + [financeMonthError,budgetRowsError,reconciliationError].filter(Boolean).length;
 
   return <main style={styles.page}><div style={styles.wrap}>
     <header style={styles.header}><div><div style={{color:"#0b968a",fontWeight:700,fontSize:12,letterSpacing:".12em"}}>SOCIETY 360° · PLATFORM OPERATIONS</div><h1 style={{fontSize:30,margin:"8px 0"}}>Operations Console</h1><p style={styles.muted}>Live database overview · Read-only monitoring · Super Admin access</p></div><a href="/" style={{color:"#0b8078",fontWeight:700,textDecoration:"none"}}>← Back to Dashboard</a></header>
@@ -269,7 +251,7 @@ export default async function OperationsConsole() {
     <DataTable title="Approvals" rows={app} columns={[{key:"title",label:"REQUEST"},{key:"request_type",label:"TYPE"},{key:"amount",label:"AMOUNT",render:money},{key:"status",label:"STATUS"},{key:"created_at",label:"RAISED ON",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No approvals raised yet."/>
     <section style={{...styles.card,marginBottom:18,overflowX:"auto"}}>
       <h2 style={styles.section}>Maintenance Payment Reconciliation</h2>
-      <p style={styles.muted}>Bill-wise collection status based on recorded payments. This reconciliation covers the latest 100 bills and 100 payments currently loaded.</p>
+      <p style={styles.muted}>Bill-wise collection status based on recorded payments. This report uses database-side aggregation across all recorded bills and payments.</p>
       <div style={styles.grid}>
         {[[ "Total billed",reconciliationTotals.billed ],[ "Received",reconciliationTotals.paid ],[ "Outstanding",reconciliationTotals.outstanding ]].map(([label,value])=><article style={styles.card} key={String(label)}><div style={styles.title}>{label}</div><div style={styles.value}>{money(value)}</div></article>)}
       </div>
