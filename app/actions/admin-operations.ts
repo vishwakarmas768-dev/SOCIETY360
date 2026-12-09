@@ -28,12 +28,6 @@ export async function createAdminRecord(formData: FormData) {
     if (!full_name || !flat_number) throw new Error("Resident name and flat number are required.");
     table = "society_residents"; entity = "society_resident";
     payload = { society_id, full_name, flat_number, phone: String(formData.get("phone") ?? "").trim() || null, email: String(formData.get("email") ?? "").trim() || null, status: "active", created_by: user.id };
-  } else if (kind === "resident") {
-    const full_name = String(formData.get("full_name") ?? "").trim();
-    const flat_number = String(formData.get("flat_number") ?? "").trim();
-    if (!full_name || !flat_number) throw new Error("Resident name and flat number are required.");
-    table = "society_residents"; entity = "society_resident";
-    payload = { society_id, full_name, flat_number, phone: String(formData.get("phone") ?? "").trim() || null, email: String(formData.get("email") ?? "").trim() || null, status: "active", created_by: user.id };
   } else if (kind === "vendor") {
     const vendor_name = String(formData.get("vendor_name") ?? "").trim();
     if (!vendor_name) throw new Error("Vendor name is required.");
@@ -44,13 +38,6 @@ export async function createAdminRecord(formData: FormData) {
     if (!full_name) throw new Error("Employee name is required.");
     table = "society_employees"; entity = "society_employee";
     payload = { society_id, full_name, employee_code: String(formData.get("employee_code") ?? "").trim() || null, designation: String(formData.get("designation") ?? "").trim() || null, phone: String(formData.get("phone") ?? "").trim() || null, email: String(formData.get("email") ?? "").trim() || null, joining_date: String(formData.get("joining_date") ?? "") || null, monthly_salary: Number(formData.get("monthly_salary") ?? 0), status: "active" };
-  } else if (kind === "finance") {
-    const category = String(formData.get("category") ?? "").trim();
-    const amount = Number(formData.get("amount") ?? 0);
-    const entry_type = String(formData.get("entry_type") ?? "");
-    if (!category || !Number.isFinite(amount) || amount <= 0 || !["income","expense"].includes(entry_type)) throw new Error("Enter valid financial entry details.");
-    table = "society_financial_entries"; entity = "society_financial_entry";
-    payload = { society_id, entry_type, entry_date: String(formData.get("entry_date") ?? new Date().toISOString().slice(0,10)), category, description: String(formData.get("description") ?? "").trim() || null, amount, reference_number: String(formData.get("reference_number") ?? "").trim() || null };
   } else if (kind === "notice") {
     const title = String(formData.get("title") ?? "").trim();
     const body = String(formData.get("body") ?? "").trim();
