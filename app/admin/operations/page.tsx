@@ -67,6 +67,18 @@ export default async function OperationsConsole() {
   const pendingApprovals = app.filter(x => String(x.status).toLowerCase() === "pending").length;
   const totalIncome = fin.filter(x => x.entry_type === "income").reduce((a,x)=>a+Number(x.amount ?? 0),0);
   const totalExpense = fin.filter(x => x.entry_type === "expense").reduce((a,x)=>a+Number(x.amount ?? 0),0);
+  const monthlyFinance = new Map<string,{income:number;expense:number;count:number}>();
+  fin.forEach(x => {
+    const month = String(x.entry_date ?? "").slice(0,7);
+    if (!month) return;
+    const row = monthlyFinance.get(month) ?? {income:0,expense:0,count:0};
+    if (x.entry_type === "income") row.income += Number(x.amount ?? 0);
+    if (x.entry_type === "expense") row.expense += Number(x.amount ?? 0);
+    row.count += 1;
+    monthlyFinance.set(month,row);
+  });
+  const financeMonths = [...monthlyFinance.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([month,v])=>({id:month,month,income:v.income,expense:v.expense,net:v.income-v.expense,count:v.count}));
+
   const errors = [societies,units,residents,vendors,requests,employees,approvals,notices,bills,payments,finances,budgets,subscriptions,documents,logs].filter(x=>x.error).length;
 
   return <main style={styles.page}><div style={styles.wrap}>
@@ -201,6 +213,7 @@ export default async function OperationsConsole() {
     <DataTable title="Approvals" rows={app} columns={[{key:"title",label:"REQUEST"},{key:"request_type",label:"TYPE"},{key:"amount",label:"AMOUNT",render:money},{key:"status",label:"STATUS"},{key:"created_at",label:"RAISED ON",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No approvals raised yet."/>
     <DataTable title="Maintenance Bills" rows={bil} columns={[{key:"bill_number",label:"BILL #"},{key:"billing_month",label:"BILL MONTH",render:date},{key:"amount",label:"AMOUNT",render:money},{key:"status",label:"STATUS"},{key:"due_date",label:"DUE DATE",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No maintenance bills yet."/>
     <DataTable title="Maintenance Payments" rows={pay} columns={[{key:"payment_date",label:"PAYMENT DATE",render:date},{key:"amount",label:"AMOUNT",render:money},{key:"payment_method",label:"METHOD"},{key:"transaction_reference",label:"REFERENCE"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No payment records yet. Payment gateway is not connected."/>
+    <DataTable title="Month-wise Financial Summary" rows={financeMonths} columns={[{key:"month",label:"MONTH"},{key:"income",label:"INCOME",render:money},{key:"expense",label:"EXPENSE",render:money},{key:"net",label:"NET BALANCE",render:money},{key:"count",label:"ENTRIES"}]} empty="No financial entries available for monthly summary."/>
     <DataTable title="Income & Expenses" rows={fin} columns={[{key:"entry_date",label:"DATE",render:date},{key:"entry_type",label:"TYPE",render:v=>String(v??"").toUpperCase()},{key:"category",label:"CATEGORY"},{key:"description",label:"DESCRIPTION"},{key:"amount",label:"AMOUNT",render:money},{key:"reference_number",label:"REFERENCE"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No financial entries yet."/>
     <DataTable title="Budgets" rows={bud} columns={[{key:"financial_year",label:"FINANCIAL YEAR"},{key:"category",label:"CATEGORY"},{key:"budget_amount",label:"BUDGET",render:money},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No budgets configured yet."/>
     <DataTable title="Subscriptions & Commission" rows={sub} columns={[{key:"plan_name",label:"PLAN"},{key:"billing_cycle",label:"BILLING CYCLE"},{key:"base_amount",label:"BASE AMOUNT",render:money},{key:"commission_rate",label:"COMMISSION",render:v=>String(v??0)+"%"},{key:"start_date",label:"START",render:date},{key:"end_date",label:"END",render:date},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No subscription agreements yet."/>
