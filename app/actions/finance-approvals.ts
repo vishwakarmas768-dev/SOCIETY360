@@ -13,16 +13,14 @@ async function requireSuperAdmin() {
 }
 
 export async function createApprovalRequest(formData: FormData) {
-  const { supabase, user } = await requireSuperAdmin();
+  const { supabase } = await requireSuperAdmin();
   const society_id = String(formData.get("society_id") ?? "");
   const category = String(formData.get("category") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
   const amount = Number(formData.get("amount") ?? 0);
   if (!society_id || !category || !description || !Number.isFinite(amount) || amount <= 0) throw new Error("Enter society, expense category, description and a valid amount.");
-  const title = category + ": " + description;
-  const { data, error } = await supabase.from("society_approvals").insert({ society_id, request_type: "expense", title, amount, requested_by: user.id, status: "pending" }).select("id").single();
+  const { error } = await supabase.rpc("create_society_expense_approval_with_audit", { p_society_id: society_id, p_category: category, p_description: description, p_amount: amount });
   if (error) throw new Error(error.message);
-  await supabase.from("audit_logs").insert({ actor_user_id: user.id, action: "create_approval_request", entity_type: "society_approval", entity_id: data.id, details: { society_id, amount, category } });
   revalidatePath("/admin/operations");
 }
 
@@ -42,19 +40,18 @@ export async function decideApproval(formData: FormData) {
 }
 
 export async function createIncomeEntry(formData: FormData) {
-  const { supabase, user } = await requireSuperAdmin();
+  const { supabase } = await requireSuperAdmin();
   const society_id = String(formData.get("society_id") ?? "");
   const category = String(formData.get("category") ?? "").trim();
   const description = String(formData.get("description") ?? "").trim();
   const amount = Number(formData.get("amount") ?? 0);
   const entry_date = String(formData.get("entry_date") ?? new Date().toISOString().slice(0,10));
-  if (!society_id || !category || !Number.isFinite(amount) || amount <= 0) throw new Error("Enter valid income details.");
-  const { data, error } = await supabase.from("society_financial_entries").insert({ society_id, entry_type: "income", entry_date, category, description: description || null, amount, reference_number: String(formData.get("reference_number") ?? "").trim() || null }).select("id").single();
+  const reference_number = String(formData.get("reference_number") ?? "").trim() || null;
+  if (!society_id || !category || !/^\\d{4}-\\d{2}-\\d{2}$/.test(entry_date) || !Number.isFinite(amount) || amount <= 0) throw new Error("Enter valid income details.");
+  const { error } = await supabase.rpc("create_society_income_with_audit", { p_society_id: society_id, p_entry_date: entry_date, p_category: category, p_description: description, p_amount: amount, p_reference_number: reference_number });
   if (error) throw new Error(error.message);
-  await supabase.from("audit_logs").insert({ actor_user_id: user.id, action: "record_income", entity_type: "society_financial_entry", entity_id: data.id, details: { society_id, amount, category } });
   revalidatePath("/admin/operations");
 }
-
 
 export async function createSocietySubscription(formData: FormData) {
   const { supabase, user } = await requireSuperAdmin();
@@ -103,36 +100,17 @@ export async function updateSocietySubscriptionStatus(formData: FormData) {
 
 
 export async function createMonthlyMaintenanceBills(formData: FormData) {
-  const { supabase, user } = await requireSuperAdmin();
+  const { supabase } = await requireSuperAdmin();
   const society_id = String(formData.get("society_id") ?? "");
   const billing_month = String(formData.get("billing_month") ?? "");
   const amount = Number(formData.get("amount") ?? 0);
   const due_date = String(formData.get("due_date") ?? "") || null;
   const description = String(formData.get("description") ?? "").trim() || "Monthly maintenance";
-  if (!society_id || !/^\d{4}-\d{2}$/.test(billing_month) || !Number.isFinite(amount) || amount <= 0) {
-    throw new Error("Select society, billing month and a valid maintenance amount.");
-  }
-  const monthDate = billing_month + "-01";
-  const { data: members, error: memberError } = await supabase
-    .from("society_memberships").select("id").eq("society_id", society_id).eq("status", "active");
-  if (memberError) throw new Error(memberError.message);
-  if (!members?.length) throw new Error("No active member accounts found for this society.");
-  const rows = members.map(m => ({
-    society_id, membership_id: m.id, billing_month: monthDate, amount, due_date, description,
-    bill_number: "MNT-" + billing_month.replace("-", "") + "-" + m.id.replaceAll("-", "").slice(-8).toUpperCase(),
-    status: "unpaid"
-  }));
-  const { data: inserted, error: insertError } = await supabase
-    .from("maintenance_bills")
-    .upsert(rows, { onConflict: "society_id,membership_id,billing_month", ignoreDuplicates: true })
-    .select("id");
-  if (insertError) throw new Error(insertError.message);
-  const createdCount = inserted?.length ?? 0;
-  if (!createdCount) throw new Error("Bills already exist for all active members for this month.");
-  await supabase.from("audit_logs").insert({
-    actor_user_id: user.id, action: "generate_monthly_maintenance_bills",
-    entity_type: "maintenance_bill_batch", details: { society_id, billing_month: monthDate, amount, created_count: createdCount }
+  if (!society_id || !/^\\d{4}-\\d{2}$/.test(billing_month) || !Number.isFinite(amount) || amount <= 0) throw new Error("Select society, billing month and a valid maintenance amount.");
+  const { error } = await supabase.rpc("generate_society_monthly_maintenance_bills", {
+    p_society_id: society_id, p_billing_month: billing_month + "-01", p_amount: amount, p_due_date: due_date, p_description: description
   });
+  if (error) throw new Error(error.message);
   revalidatePath("/admin/operations");
   revalidatePath("/portal");
 }
