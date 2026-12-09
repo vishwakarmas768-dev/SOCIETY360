@@ -85,6 +85,23 @@ export async function createSocietySubscription(formData: FormData) {
 }
 
 
+export async function updateSocietySubscriptionStatus(formData: FormData) {
+  const { supabase } = await requireSuperAdmin();
+  const subscription_id = String(formData.get("subscription_id") ?? "");
+  const status = String(formData.get("status") ?? "");
+  if (!subscription_id || !["trial", "active", "past_due", "cancelled"].includes(status)) {
+    throw new Error("Select a valid subscription and status.");
+  }
+  const { error } = await supabase.rpc("update_society_subscription_status", {
+    p_subscription_id: subscription_id,
+    p_status: status
+  });
+  if (error) throw new Error(error.message);
+  revalidatePath("/admin/operations");
+  revalidatePath("/");
+}
+
+
 export async function createMonthlyMaintenanceBills(formData: FormData) {
   const { supabase, user } = await requireSuperAdmin();
   const society_id = String(formData.get("society_id") ?? "");
