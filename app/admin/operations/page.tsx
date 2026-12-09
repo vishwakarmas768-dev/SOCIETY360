@@ -80,6 +80,16 @@ export default async function OperationsConsole() {
     monthlyFinance.set(month,row);
   });
   const financeMonths = [...monthlyFinance.entries()].sort((a,b)=>b[0].localeCompare(a[0])).map(([month,v])=>({id:month,month,income:v.income,expense:v.expense,net:v.income-v.expense,count:v.count}));
+  const now = new Date();
+  const fyStartYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear()-1;
+  const currentFY = `${fyStartYear}-${String(fyStartYear+1).slice(-2)}`;
+  const budgetActual = bud.filter(x=>String(x.financial_year)===currentFY).map(b=>{
+    const start = new Date(fyStartYear,3,1);
+    const end = new Date(fyStartYear+1,3,1);
+    const actual = fin.filter(f=>f.society_id===b.society_id && f.entry_type==="expense" && String(f.category).toLowerCase()===String(b.category).toLowerCase() && new Date(String(f.entry_date))>=start && new Date(String(f.entry_date))<end).reduce((sum,f)=>sum+Number(f.amount??0),0);
+    return {...b,actual,variance:Number(b.budget_amount)-actual,utilization:Number(b.budget_amount)>0?actual/Number(b.budget_amount)*100:0};
+  });
+
 
   const errors = [societies,units,residents,vendors,requests,employees,attendance,payroll,approvals,notices,bills,payments,finances,budgets,subscriptions,documents,logs].filter(x=>x.error).length;
 
@@ -182,6 +192,13 @@ export default async function OperationsConsole() {
     <DataTable title="Society Directory" rows={s} columns={[{key:"name",label:"SOCIETY"},{key:"city",label:"CITY"},{key:"state",label:"STATE"},{key:"status",label:"STATUS",render:v=>String(v??"—").toUpperCase()}]} empty="No societies registered yet."/>
     <DataTable title="Units & Flats" rows={u} columns={[{key:"unit_number",label:"UNIT"},{key:"building_name",label:"BUILDING"},{key:"unit_type",label:"TYPE"},{key:"occupancy_status",label:"OCCUPANCY"},{key:"area_sqft",label:"AREA (SQ FT)"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No unit records yet."/>
     <DataTable title="Residents" rows={res} columns={[{key:"full_name",label:"RESIDENT"},{key:"flat_number",label:"FLAT"},{key:"phone",label:"PHONE"},{key:"email",label:"EMAIL"},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No residents registered yet."/>
+    <section style={{...styles.card,marginBottom:18,overflowX:"auto"}}>
+      <h2 style={styles.section}>Budget vs Actual · Financial Year {currentFY}</h2>
+      <p style={styles.muted}>Actual expenses are matched by society and category against the approved annual budget. Based on the latest 100 finance entries currently loaded.</p>
+      <table style={styles.table}><thead><tr>{["SOCIETY","CATEGORY","APPROVED BUDGET","ACTUAL EXPENSE","BALANCE","UTILIZATION"].map(x=><th style={styles.th} key={x}>{x}</th>)}</tr></thead><tbody>
+      {budgetActual.map(x=><tr key={String(x.id)}><td style={styles.td}>{societyName(x.society_id)}</td><td style={styles.td}>{String(x.category)}</td><td style={styles.td}>{money(x.budget_amount)}</td><td style={styles.td}>{money(x.actual)}</td><td style={styles.td}>{money(x.variance)}</td><td style={styles.td}>{x.utilization.toFixed(1)}%</td></tr>)}
+      {budgetActual.length===0&&<tr><td style={styles.td} colSpan={6}>No budgets found for this financial year.</td></tr>}</tbody></table>
+    </section>
     <DataTable title="Vendors" rows={ven} columns={[{key:"vendor_name",label:"VENDOR"},{key:"service_category",label:"SERVICE"},{key:"contact_person",label:"CONTACT"},{key:"phone",label:"PHONE"},{key:"contract_end",label:"CONTRACT EXPIRY",render:v=>{if(!v)return "Not set";const days=Math.ceil((new Date(String(v)).getTime()-Date.now())/86400000);return days<0?"Expired · "+date(v):days<=30?"Due in "+days+" days · "+date(v):date(v)}},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No vendors registered yet."/>
     <section style={{ ...styles.card, marginBottom: 18, overflowX:"auto" }}>
       <h2 style={styles.section}>Complaint Resolution Desk</h2>
