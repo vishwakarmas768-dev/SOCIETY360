@@ -56,6 +56,38 @@ export async function createIncomeEntry(formData: FormData) {
 }
 
 
+export async function createSocietySubscription(formData: FormData) {
+  const { supabase, user } = await requireSuperAdmin();
+  const society_id = String(formData.get("society_id") ?? "");
+  const plan_name = String(formData.get("plan_name") ?? "").trim();
+  const billing_cycle = String(formData.get("billing_cycle") ?? "annual");
+  const base_amount = Number(formData.get("base_amount") ?? 0);
+  const commission_rate = Number(formData.get("commission_rate") ?? 15);
+  const start_date = String(formData.get("start_date") ?? "");
+  const end_date = String(formData.get("end_date") ?? "") || null;
+  const status = String(formData.get("status") ?? "active");
+  const notes = String(formData.get("notes") ?? "").trim() || null;
+  const validDate = (value: string) => /^\\d{4}-\\d{2}-\\d{2}$/.test(value) && !Number.isNaN(Date.parse(value));
+  if (!society_id || !plan_name || !validDate(start_date) || (end_date && !validDate(end_date)) ||
+      (end_date && end_date < start_date) || !["monthly","quarterly","annual"].includes(billing_cycle) ||
+      !Number.isFinite(base_amount) || base_amount < 0 || !Number.isFinite(commission_rate) ||
+      commission_rate < 0 || commission_rate > 100 || !["trial","active","past_due","cancelled"].includes(status)) {
+    throw new Error("Enter valid subscription details, dates, amount, billing cycle and commission rate (0–100%).");
+  }
+  const { data, error } = await supabase.from("society_subscriptions").insert({
+    society_id, plan_name, billing_cycle, base_amount, commission_rate, start_date, end_date, status, notes
+  }).select("id").single();
+  if (error) throw new Error(error.message);
+  const { error: auditError } = await supabase.from("audit_logs").insert({
+    actor_user_id: user.id, action: "create_society_subscription", entity_type: "society_subscription",
+    entity_id: data.id, details: { society_id, plan_name, billing_cycle, base_amount, commission_rate, status }
+  });
+  if (auditError) throw new Error(auditError.message);
+  revalidatePath("/admin/operations");
+  revalidatePath("/");
+}
+
+
 export async function createMonthlyMaintenanceBills(formData: FormData) {
   const { supabase, user } = await requireSuperAdmin();
   const society_id = String(formData.get("society_id") ?? "");
