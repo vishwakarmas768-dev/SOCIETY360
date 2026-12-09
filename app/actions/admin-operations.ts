@@ -1,0 +1,56 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { createClient } from "@/lib/supabase/server";
+
+export async function createAdminRecord(formData: FormData) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("Please sign in again.");
+  const { data: role } = await supabase.from("user_roles").select("role").eq("user_id", user.id).eq("role", "platform_super_admin").maybeSingle();
+  if (!role) throw new Error("Only Platform Super Admin can create records.");
+
+  const kind = String(formData.get("kind") ?? "");
+  const society_id = String(formData.get("society_id") ?? "");
+  if (!society_id) throw new Error("Select a society.");
+
+  let table: string;
+  let payload: Record<string, unknown>;
+  let entity: string;
+  if (kind === "unit") {
+    const unit_number = String(formData.get("unit_number") ?? "").trim();
+    if (!unit_number) throw new Error("Unit number is required.");
+    table = "society_units"; entity = "society_unit";
+    payload = { society_id, unit_number, building_name: String(formData.get("building_name") ?? "").trim() || null, floor_number: Number(formData.get("floor_number") ?? 0), unit_type: String(formData.get("unit_type") ?? "residential"), area_sqft: Number(formData.get("area_sqft") ?? 0), occupancy_status: String(formData.get("occupancy_status") ?? "occupied") };
+  } else if (kind === "vendor") {
+    const vendor_name = String(formData.get("vendor_name") ?? "").trim();
+    if (!vendor_name) throw new Error("Vendor name is required.");
+    table = "society_vendors"; entity = "society_vendor";
+    payload = { society_id, vendor_name, service_category: String(formData.get("service_category") ?? "Other"), contact_person: String(formData.get("contact_person") ?? "").trim() || null, phone: String(formData.get("phone") ?? "").trim() || null, email: String(formData.get("email") ?? "").trim() || null, status: "active", created_by: user.id };
+  } else if (kind === "employee") {
+    const full_name = String(formData.get("full_name") ?? "").trim();
+    if (!full_name) throw new Error("Employee name is required.");
+    table = "society_employees"; entity = "society_employee";
+    payload = { society_id, full_name, employee_code: String(formData.get("employee_code") ?? "").trim() || null, designation: String(formData.get("designation") ?? "").trim() || null, phone: String(formData.get("phone") ?? "").trim() || null, email: String(formData.get("email") ?? "").trim() || null, joining_date: String(formData.get("joining_date") ?? "") || null, monthly_salary: Number(formData.get("monthly_salary") ?? 0), status: "active" };
+  } else if (kind === "notice") {
+    const title = String(formData.get("title") ?? "").trim();
+    const body = String(formData.get("body") ?? "").trim();
+    if (!title || !body) throw new Error("Notice title and message are required.");
+    table = "society_notices"; entity = "society_notice";
+    payload = { society_id, title, body, published_at: new Date().toISOString(), created_by: user.id };
+  } else if (kind === "budget") {
+    const category = String(formData.get("category") ?? "").trim();
+    const amount = Number(formData.get("budget_amount") ?? 0);
+    if (!category || !Number.isFinite(amount) || amount <= 0) throw new Error("Enter a valid budget category and amount.");
+    table = "society_budgets"; entity = "society_budget";
+    payload = { society_id, category, budget_amount: amount, financial_year: String(formData.get("financial_year") ?? "2026-27"), approved_by: user.id };
+  } else {
+    throw new Error("Unknown record type.");
+  }
+
+  const { data, error } = await supabase.from(table).insert(payload).select("id").single();
+  if (error) throw new Error(error.message);
+  await supabase.from("audit_logs").insert({ actor_user_id: user.id, action: "create", entity_type: entity, entity_id: data.id, details: { society_id, source: "platform_operations_console" } });
+  revalidatePath("/admin/operations");
+  revalidatePath("/");
+}
