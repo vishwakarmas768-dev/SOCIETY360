@@ -54,3 +54,75 @@ export async function createIncomeEntry(formData: FormData) {
   await supabase.from("audit_logs").insert({ actor_user_id: user.id, action: "record_income", entity_type: "society_financial_entry", entity_id: data.id, details: { society_id, amount, category } });
   revalidatePath("/admin/operations");
 }
+
+
+export async function createMonthlyMaintenanceBills(formData: FormData) {
+  const { supabase, user } = await requireSuperAdmin();
+  const society_id = String(formData.get("society_id") ?? "");
+  const billing_month = String(formData.get("billing_month") ?? "");
+  const amount = Number(formData.get("amount") ?? 0);
+  const due_date = String(formData.get("due_date") ?? "") || null;
+  const description = String(formData.get("description") ?? "").trim() || "Monthly maintenance";
+  if (!society_id || !/^\\d{4}-\\d{2}$/.test(billing_month) || !Number.isFinite(amount) || amount <= 0) {
+    throw new Error("Select society, billing month and a valid maintenance amount.");
+  }
+  const monthDate = billing_month + "-01";
+  const { data: members, error: memberError } = await supabase
+    .from("society_memberships").select("id").eq("society_id", society_id).eq("status", "active");
+  if (memberError) throw new Error(memberError.message);
+  if (!members?.length) throw new Error("No active member accounts found for this society.");
+  const { data: existing, error: existingError } = await supabase
+    .from("maintenance_bills").select("membership_id").eq("society_id", society_id).eq("billing_month", monthDate);
+  if (existingError) throw new Error(existingError.message);
+  const already = new Set((existing ?? []).map(x => x.membership_id));
+  const rows = members.filter(m => !already.has(m.id)).map(m => ({
+    society_id, membership_id: m.id, billing_month: monthDate, amount, due_date, description,
+    bill_number: "MNT-" + billing_month.replace("-", "") + "-" + m.id.replaceAll("-", "").slice(-8).toUpperCase(),
+    status: "unpaid"
+  }));
+  if (!rows.length) throw new Error("Bills already exist for all active members for this month.");
+  const { error } = await supabase.from("maintenance_bills").insert(rows);
+  if (error) throw new Error(error.message);
+  await supabase.from("audit_logs").insert({
+    actor_user_id: user.id, action: "generate_monthly_maintenance_bills",
+    entity_type: "maintenance_bill_batch", details: { society_id, billing_month: monthDate, amount, created_count: rows.length }
+  });
+  revalidatePath("/admin/operations");
+  revalidatePath("/portal");
+}
+
+export async function recordMaintenancePayment(formData: FormData) {
+  const { supabase } = await requireSuperAdmin();
+  const bill_id = String(formData.get("bill_id") ?? "");
+  const amount = Number(formData.get("amount") ?? 0);
+  const payment_date = String(formData.get("payment_date") ?? new Date().toISOString().slice(0,10));
+  const payment_method = String(formData.get("payment_method") ?? "bank_transfer");
+  const transaction_reference = String(formData.get("transaction_reference") ?? "").trim() || null;
+  if (!bill_id || !Number.isFinite(amount) || amount <= 0) throw new Error("Select a bill and enter a valid payment amount.");
+  const { error } = await supabase.rpc("record_society_maintenance_payment", {
+    p_bill_id: bill_id, p_amount: amount, p_payment_date: payment_date,
+    p_payment_method: payment_method, p_transaction_reference: transaction_reference
+  });
+  if (error) throw new Error(error.message);
+  revalidatePath("/admin/operations");
+  revalidatePath("/portal");
+}
+
+export async function updateServiceRequestStatus(formData: FormData) {
+  const { supabase, user } = await requireSuperAdmin();
+  const id = String(formData.get("request_id") ?? "");
+  const status = String(formData.get("status") ?? "");
+  const allowed = ["open", "in_progress", "on_hold", "resolved", "closed"];
+  if (!id || !allowed.includes(status)) throw new Error("Invalid service request status.");
+  const { data, error } = await supabase.from("society_service_requests")
+    .update({ status, resolved_at: ["resolved", "closed"].includes(status) ? new Date().toISOString() : null, updated_at: new Date().toISOString() })
+    .eq("id", id).select("id,society_id").single();
+  if (error) throw new Error(error.message);
+  const { error: auditError } = await supabase.from("audit_logs").insert({
+    actor_user_id: user.id, action: "update_service_request_status", entity_type: "society_service_request",
+    entity_id: id, details: { society_id: data.society_id, status }
+  });
+  if (auditError) throw new Error(auditError.message);
+  revalidatePath("/admin/operations");
+  revalidatePath("/portal");
+}
