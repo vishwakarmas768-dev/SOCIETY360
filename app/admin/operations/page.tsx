@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { createClient } from "@/lib/supabase/server";
-import { createAdminRecord } from "@/app/actions/admin-operations";
+import { createAdminRecord, decideApproval } from "@/app/actions/admin-operations";
 import { createApprovalRequest, decideApproval, createIncomeEntry, createMonthlyMaintenanceBills, recordMaintenancePayment, updateServiceRequestStatus } from "@/app/actions/finance-approvals";
 
 export const dynamic = "force-dynamic";
@@ -83,6 +83,7 @@ export default async function OperationsConsole() {
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(260px,1fr))", gap: 14 }}>
         {[
           {kind:"unit",title:"Add Unit / Flat",fields:[["unit_number","Unit / Flat No.","text"],["building_name","Building","text"],["floor_number","Floor","number"],["area_sqft","Area (sq ft)","number"]]},
+          {kind:"resident",title:"Add Resident",fields:[["full_name","Resident Full Name","text"],["flat_number","Flat Number","text"],["phone","Phone","tel"],["email","Email","email"]]},
           {kind:"vendor",title:"Add Vendor",fields:[["vendor_name","Vendor Name","text"],["service_category","Service Category","text"],["contact_person","Contact Person","text"],["phone","Phone","tel"],["email","Email","email"]]},
           {kind:"employee",title:"Add Society Employee",fields:[["full_name","Full Name","text"],["employee_code","Employee Code","text"],["designation","Designation","text"],["phone","Phone","tel"],["monthly_salary","Monthly Salary (₹)","number"]]},
           {kind:"notice",title:"Publish Notice",fields:[["title","Notice Title","text"],["body","Notice Message","textarea"]]},
@@ -171,6 +172,18 @@ export default async function OperationsConsole() {
     <DataTable title="Vendors" rows={ven} columns={[{key:"vendor_name",label:"VENDOR"},{key:"service_category",label:"SERVICE"},{key:"contact_person",label:"CONTACT"},{key:"phone",label:"PHONE"},{key:"contract_end",label:"CONTRACT END",render:date},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No vendors registered yet."/>
     <DataTable title="Service Requests & Complaints" rows={req} columns={[{key:"request_number",label:"REQUEST #"},{key:"title",label:"SUBJECT"},{key:"category",label:"CATEGORY"},{key:"priority",label:"PRIORITY"},{key:"status",label:"STATUS"},{key:"due_date",label:"DUE DATE",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))},{key:"id",label:"UPDATE STATUS",render:(v,row)=><form action={updateServiceRequestStatus} style={{display:"flex",gap:5}}><input type="hidden" name="request_id" value={String(v)}/><select name="status" defaultValue={String(row.status)} style={{padding:6,border:"1px solid #dce4ed",borderRadius:6}}><option value="open">Open</option><option value="in_progress">In Progress</option><option value="on_hold">On Hold</option><option value="resolved">Resolved</option><option value="closed">Closed</option></select><button type="submit" style={{padding:"6px 9px",background:"#173b65",color:"#fff",border:0,borderRadius:6}}>Save</button></form>}]} empty="No service requests yet."/>
     <DataTable title="Society Employees" rows={emp} columns={[{key:"full_name",label:"EMPLOYEE"},{key:"employee_code",label:"EMPLOYEE CODE"},{key:"designation",label:"DESIGNATION"},{key:"phone",label:"PHONE"},{key:"monthly_salary",label:"MONTHLY SALARY",render:money},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No employee records yet."/>
+    <section style={{ ...styles.card, marginBottom: 18, overflowX:"auto" }}>
+      <h2 style={styles.section}>Approval Queue <span style={styles.muted}>({pendingApprovals} pending)</span></h2>
+      <table style={styles.table}><thead><tr>{["REQUEST","TYPE","AMOUNT","STATUS","DECISION"].map(x=><th style={styles.th} key={x}>{x}</th>)}</tr></thead>
+        <tbody>{app.length ? app.map(item=><tr key={String(item.id)}>
+          <td style={styles.td}>{String(item.title)}</td><td style={styles.td}>{String(item.request_type)}</td><td style={styles.td}>{money(item.amount)}</td><td style={styles.td}><span style={styles.pill}>{String(item.status).toUpperCase()}</span></td>
+          <td style={styles.td}>{item.status==="pending" ? <div style={{display:"flex",gap:8,flexWrap:"wrap"}}>
+            <form action={decideApproval}><input type="hidden" name="approval_id" value={String(item.id)}/><input type="hidden" name="decision" value="approved"/><button style={{padding:"7px 10px",border:0,borderRadius:7,background:"#087d72",color:"#fff",fontWeight:700}}>Approve</button></form>
+            <form action={decideApproval}><input type="hidden" name="approval_id" value={String(item.id)}/><input type="hidden" name="decision" value="rejected"/><button style={{padding:"7px 10px",border:0,borderRadius:7,background:"#a43d45",color:"#fff",fontWeight:700}}>Reject</button></form>
+          </div> : <span style={styles.muted}>Decision recorded</span>}</td>
+        </tr>) : <tr><td style={styles.td} colSpan={5}><span style={styles.muted}>No approvals awaiting action.</span></td></tr>}</tbody>
+      </table>
+    </section>
     <DataTable title="Approvals" rows={app} columns={[{key:"title",label:"REQUEST"},{key:"request_type",label:"TYPE"},{key:"amount",label:"AMOUNT",render:money},{key:"status",label:"STATUS"},{key:"created_at",label:"RAISED ON",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No approvals raised yet."/>
     <DataTable title="Maintenance Bills" rows={bil} columns={[{key:"bill_number",label:"BILL #"},{key:"billing_month",label:"BILL MONTH",render:date},{key:"amount",label:"AMOUNT",render:money},{key:"status",label:"STATUS"},{key:"due_date",label:"DUE DATE",render:date},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No maintenance bills yet."/>
     <DataTable title="Maintenance Payments" rows={pay} columns={[{key:"payment_date",label:"PAYMENT DATE",render:date},{key:"amount",label:"AMOUNT",render:money},{key:"payment_method",label:"METHOD"},{key:"transaction_reference",label:"REFERENCE"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No payment records yet. Payment gateway is not connected."/>
