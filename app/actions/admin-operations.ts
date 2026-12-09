@@ -74,6 +74,34 @@ export async function createAdminRecord(formData: FormData) {
   revalidatePath("/");
 }
 
+export async function uploadSocietyDocument(formData: FormData) {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("Please sign in again.");
+  const { data: role } = await supabase.from("user_roles").select("role").eq("user_id", user.id).eq("role", "platform_super_admin").maybeSingle();
+  if (!role) throw new Error("Platform Super Admin permission required.");
+  const society_id = String(formData.get("society_id") ?? "");
+  const file = formData.get("file");
+  const document_name = String(formData.get("document_name") ?? "").trim();
+  const visibility = String(formData.get("visibility") ?? "members");
+  if (!society_id || !(file instanceof File) || file.size === 0 || !document_name) throw new Error("Select a society, document name and file.");
+  if (!["members", "private"].includes(visibility)) throw new Error("Invalid document visibility.");
+  if (file.size > 10 * 1024 * 1024 || !["application/pdf", "image/jpeg", "image/png"].includes(file.type)) throw new Error("Only PDF, JPG or PNG files up to 10 MB are allowed.");
+  const { data: society } = await supabase.from("societies").select("id").eq("id", society_id).maybeSingle();
+  if (!society) throw new Error("Society not found.");
+  const ext = file.type === "application/pdf" ? "pdf" : file.type === "image/jpeg" ? "jpg" : "png";
+  const storage_path = society_id + "/" + crypto.randomUUID() + "." + ext;
+  const { error: uploadError } = await supabase.storage.from("society-documents").upload(storage_path, file, { contentType: file.type, upsert: false });
+  if (uploadError) throw new Error(uploadError.message);
+  const { data, error } = await supabase.from("society_documents").insert({ society_id, document_name, document_type: ext.toUpperCase(), storage_path, visibility, uploaded_by: user.id }).select("id").single();
+  if (error) {
+    await supabase.storage.from("society-documents").remove([storage_path]);
+    throw new Error(error.message);
+  }
+  const { error: auditError } = await supabase.from("audit_logs").insert({ actor_user_id: user.id, action: "upload_society_document", entity_type: "society_document", entity_id: data.id, details: { society_id, document_name, visibility } });
+  if (auditError) throw new Error(auditError.message);
+  revalidatePath("/admin/operations");
+}
 
 export async function decideApproval(formData: FormData) {
   const supabase = await createClient();
