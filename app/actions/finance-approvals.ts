@@ -47,7 +47,7 @@ export async function createIncomeEntry(formData: FormData) {
   const amount = Number(formData.get("amount") ?? 0);
   const entry_date = String(formData.get("entry_date") ?? new Date().toISOString().slice(0,10));
   const reference_number = String(formData.get("reference_number") ?? "").trim() || null;
-  if (!society_id || !category || !/^\\d{4}-\\d{2}-\\d{2}$/.test(entry_date) || !Number.isFinite(amount) || amount <= 0) throw new Error("Enter valid income details.");
+  if (!society_id || !category || !new RegExp("^[0-9]{4}-[0-9]{2}-[0-9]{2}$").test(entry_date) || !Number.isFinite(amount) || amount <= 0) throw new Error("Enter valid income details.");
   const { error } = await supabase.rpc("create_society_income_with_audit", { p_society_id: society_id, p_entry_date: entry_date, p_category: category, p_description: description, p_amount: amount, p_reference_number: reference_number });
   if (error) throw new Error(error.message);
   revalidatePath("/admin/operations");
@@ -106,7 +106,7 @@ export async function createMonthlyMaintenanceBills(formData: FormData) {
   const amount = Number(formData.get("amount") ?? 0);
   const due_date = String(formData.get("due_date") ?? "") || null;
   const description = String(formData.get("description") ?? "").trim() || "Monthly maintenance";
-  if (!society_id || !/^\\d{4}-\\d{2}$/.test(billing_month) || !Number.isFinite(amount) || amount <= 0) throw new Error("Select society, billing month and a valid maintenance amount.");
+  if (!society_id || !new RegExp("^[0-9]{4}-[0-9]{2}$").test(billing_month) || !Number.isFinite(amount) || amount <= 0) throw new Error("Select society, billing month and a valid maintenance amount.");
   const { error } = await supabase.rpc("generate_society_monthly_maintenance_bills", {
     p_society_id: society_id, p_billing_month: billing_month + "-01", p_amount: amount, p_due_date: due_date, p_description: description
   });
