@@ -22,6 +22,7 @@ function SocietyForm({ initial, onCancel }: { initial: SocietyDetails; onCancel:
   const [state, action, pending] = useActionState(saveSocietyAction, {} as SocietyFormState);
   return <form action={action} className="panel" style={{padding:24, marginBottom:20}}>
     <input type="hidden" name="id" value={initial.id}/>
+    <input type="hidden" name="slug" value={initial.slug}/>
     <h2 style={{marginBottom:18}}>{initial.id ? "Edit Society" : "Register New Society"}</h2>
     {state.error && <p role="alert" style={{color:"#b91c1c",marginBottom:12}}>{state.error}</p>}
     {state.success && <p role="status" style={{color:"#047857",marginBottom:12}}>{state.success}</p>}
