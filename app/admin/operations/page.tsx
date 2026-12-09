@@ -1,6 +1,7 @@
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminRecord } from "@/app/actions/admin-operations";
+import { createApprovalRequest, decideApproval, createIncomeEntry } from "@/app/actions/finance-approvals";
 
 export const dynamic = "force-dynamic";
 
@@ -100,6 +101,39 @@ export default async function OperationsConsole() {
         </form>)}
       </div>
     </section>
+    <section style={{ ...styles.card, marginBottom: 18 }}>
+      <h2 style={styles.section}>Residents & Financial Controls</h2>
+      <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(260px,1fr))",gap:14}}>
+        <form action={createAdminRecord} style={{border:"1px solid #e4eaf1",borderRadius:12,padding:14,display:"grid",gap:9}}>
+          <b style={{fontSize:14,color:"#173b65"}}>Add Resident</b><input type="hidden" name="kind" value="resident"/>
+          <select name="society_id" required defaultValue="" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}><option value="" disabled>Select Society *</option>{s.map(x=><option key={String(x.id)} value={String(x.id)}>{String(x.name)}</option>)}</select>
+          <input name="full_name" required placeholder="Resident full name" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <input name="flat_number" required placeholder="Flat / Unit number" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <input name="phone" placeholder="Phone" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <input name="email" type="email" placeholder="Email" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <button type="submit" disabled={s.length===0} style={{padding:10,border:0,borderRadius:8,background:"#123b62",color:"#fff",fontWeight:700}}>Save Resident</button>
+        </form>
+        <form action={createIncomeEntry} style={{border:"1px solid #e4eaf1",borderRadius:12,padding:14,display:"grid",gap:9}}>
+          <b style={{fontSize:14,color:"#173b65"}}>Record Society Income</b>
+          <select name="society_id" required defaultValue="" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}><option value="" disabled>Select Society *</option>{s.map(x=><option key={String(x.id)} value={String(x.id)}>{String(x.name)}</option>)}</select>
+          <input name="category" required placeholder="Income category (e.g. Rent)" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <input name="description" placeholder="Description" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <input name="amount" type="number" min="1" step="0.01" required placeholder="Amount (₹)" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <input name="entry_date" type="date" required style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <input name="reference_number" placeholder="Receipt / reference no." style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <button type="submit" disabled={s.length===0} style={{padding:10,border:0,borderRadius:8,background:"#087d72",color:"#fff",fontWeight:700}}>Record Income</button>
+        </form>
+        <form action={createApprovalRequest} style={{border:"1px solid #e4eaf1",borderRadius:12,padding:14,display:"grid",gap:9}}>
+          <b style={{fontSize:14,color:"#173b65"}}>Submit Expense for Approval</b>
+          <select name="society_id" required defaultValue="" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}><option value="" disabled>Select Society *</option>{s.map(x=><option key={String(x.id)} value={String(x.id)}>{String(x.name)}</option>)}</select>
+          <input name="category" required placeholder="Expense category" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <input name="description" required placeholder="Expense description" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <input name="amount" type="number" min="1" step="0.01" required placeholder="Amount (₹)" style={{padding:10,border:"1px solid #dce4ed",borderRadius:8}}/>
+          <button type="submit" disabled={s.length===0} style={{padding:10,border:0,borderRadius:8,background:"#b7791f",color:"#fff",fontWeight:700}}>Send for Approval</button>
+        </form>
+      </div>
+    </section>
+    <DataTable title="Pending & Recent Approvals" rows={app} columns={[{key:"title",label:"REQUEST"},{key:"amount",label:"AMOUNT",render:money},{key:"status",label:"STATUS"},{key:"created_at",label:"RAISED",render:date},{key:"id",label:"DECISION",render:(v,row)=>String(row.status)==="pending" ? <form action={decideApproval} style={{display:"flex",gap:6,flexWrap:"wrap"}}><input type="hidden" name="approval_id" value={String(v)}/><input name="decision_note" placeholder="Decision note" style={{width:120,padding:6,border:"1px solid #dce4ed",borderRadius:6}}/><button name="decision" value="approved" style={{padding:"6px 9px",background:"#087d72",color:"#fff",border:0,borderRadius:6}}>Approve</button><button name="decision" value="rejected" style={{padding:"6px 9px",background:"#a33",color:"#fff",border:0,borderRadius:6}}>Reject</button></form> : "—"}]} empty="No approval requests yet."/>
     <DataTable title="Society Directory" rows={s} columns={[{key:"name",label:"SOCIETY"},{key:"city",label:"CITY"},{key:"state",label:"STATE"},{key:"status",label:"STATUS",render:v=>String(v??"—").toUpperCase()}]} empty="No societies registered yet."/>
     <DataTable title="Units & Flats" rows={u} columns={[{key:"unit_number",label:"UNIT"},{key:"building_name",label:"BUILDING"},{key:"unit_type",label:"TYPE"},{key:"occupancy_status",label:"OCCUPANCY"},{key:"area_sqft",label:"AREA (SQ FT)"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No unit records yet."/>
     <DataTable title="Residents" rows={res} columns={[{key:"full_name",label:"RESIDENT"},{key:"flat_number",label:"FLAT"},{key:"phone",label:"PHONE"},{key:"email",label:"EMAIL"},{key:"status",label:"STATUS"},{key:"society_id",label:"SOCIETY",render:v=>String(societyName(v))}]} empty="No residents registered yet."/>
