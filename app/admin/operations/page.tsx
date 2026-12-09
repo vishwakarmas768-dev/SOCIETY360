@@ -75,8 +75,8 @@ export default async function OperationsConsole() {
   const societyName = (id: unknown): string => String(s.find(x => x.id === id)?.name ?? "Society");
   const openReq = req.filter(x => !["resolved","closed","completed"].includes(String(x.status).toLowerCase())).length;
   const pendingApprovals = app.filter(x => String(x.status).toLowerCase() === "pending").length;
-  const totalIncome = fin.filter(x => x.entry_type === "income").reduce((a,x)=>a+Number(x.amount ?? 0),0);
-  const totalExpense = fin.filter(x => x.entry_type === "expense").reduce((a,x)=>a+Number(x.amount ?? 0),0);
+  const totalIncome = (financeMonthRows ?? []).reduce((sum,x)=>sum+Number(x.income??0),0);
+  const totalExpense = (financeMonthRows ?? []).reduce((sum,x)=>sum+Number(x.expense??0),0);
   const financeMonths = (financeMonthRows ?? []).map(x=>({id:String(x.society_id)+"-"+String(x.month),month:String(x.month).slice(0,7),income:Number(x.income??0),expense:Number(x.expense??0),net:Number(x.income??0)-Number(x.expense??0),count:Number(x.entry_count??0),society_id:String(x.society_id)}));
   const now = new Date();
   const fyStartYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear()-1;
