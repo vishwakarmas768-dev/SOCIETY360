@@ -170,17 +170,13 @@ export async function createEmployeePayroll(formData: FormData) {
   const working_days = Number(formData.get("working_days") ?? 0);
   const paid_days = Number(formData.get("paid_days") ?? 0);
   const deductions = Number(formData.get("deductions") ?? 0);
-  const { data: employee } = await supabase.from("society_employees").select("id,society_id,monthly_salary").eq("id", employee_id).maybeSingle();
-  if (!employee || !/^\d{4}-\d{2}-01$/.test(payroll_month) || !Number.isInteger(working_days) || working_days < 1 || !Number.isFinite(paid_days) || paid_days < 0 || paid_days > working_days || !Number.isFinite(deductions) || deductions < 0) throw new Error("Invalid payroll inputs.");
-  const gross_salary = Number(employee.monthly_salary);
-  if (!Number.isFinite(gross_salary) || gross_salary < 0) throw new Error("Employee monthly salary is invalid.");
-  const { data: existingPayroll, error: existingError } = await supabase.from("society_employee_payroll").select("id,payment_status").eq("employee_id", employee_id).eq("payroll_month", payroll_month).maybeSingle();
-  if (existingError) throw new Error(existingError.message);
-  if (existingPayroll && existingPayroll.payment_status !== "draft") throw new Error("Approved or paid payroll cannot be regenerated. Only draft payroll can be revised.");
-  const { data, error } = await supabase.from("society_employee_payroll").upsert({ society_id:employee.society_id, employee_id, payroll_month, working_days, paid_days, gross_salary, deductions, payment_status:"draft", approved_by:null, payment_date:null, payment_reference:null, updated_at:new Date().toISOString() }, { onConflict:"employee_id,payroll_month" }).select("id").single();
+  if (!employee_id || !new RegExp("^[0-9]{4}-[0-9]{2}-01$").test(payroll_month) || !Number.isInteger(working_days) || working_days < 1 || !Number.isFinite(paid_days) || paid_days < 0 || paid_days > working_days || !Number.isFinite(deductions) || deductions < 0) throw new Error("Invalid payroll inputs.");
+  const { error } = await supabase.rpc("save_society_employee_payroll_draft", {
+    p_employee_id: employee_id, p_payroll_month: payroll_month,
+    p_working_days: working_days, p_paid_days: paid_days,
+    p_deductions: deductions, p_actor: user.id
+  });
   if (error) throw new Error(error.message);
-  const { error: auditError } = await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"create_employee_payroll_draft", entity_type:"society_employee_payroll", entity_id:data.id, details:{ society_id:employee.society_id, employee_id, payroll_month, working_days, paid_days, gross_salary, deductions } });
-  if (auditError) throw new Error("Payroll draft saved, but audit logging failed: " + auditError.message);
   revalidatePath("/admin/operations");
 }
 
@@ -192,18 +188,16 @@ export async function updateEmployeePayrollStatus(formData: FormData) {
   if (!role) throw new Error("Platform Super Admin permission required.");
   const id = String(formData.get("payroll_id") ?? "");
   const status = String(formData.get("payment_status") ?? "");
-  if (!id || !["approved","paid"].includes(status)) throw new Error("Invalid payroll status.");
-  const { data: current } = await supabase.from("society_employee_payroll").select("id,society_id,payment_status").eq("id",id).maybeSingle();
-  if (!current) throw new Error("Payroll record not found.");
-  if (status === "approved" && current.payment_status !== "draft") throw new Error("Only draft payroll can be approved.");
-  if (status === "paid" && current.payment_status !== "approved") throw new Error("Payroll must be approved before marking it paid.");
   const payment_date = String(formData.get("payment_date") ?? new Date().toISOString().slice(0,10));
+  const payment_reference = String(formData.get("payment_reference") ?? "").trim().slice(0,120);
+  if (!id || !["approved","paid"].includes(status)) throw new Error("Invalid payroll status.");
   if (status === "paid" && !new RegExp("^[0-9]{4}-[0-9]{2}-[0-9]{2}$").test(payment_date)) throw new Error("Enter a valid payment date.");
-  const patch: Record<string,unknown> = status === "approved" ? { payment_status:"approved", approved_by:user.id } : { payment_status:"paid", payment_date, payment_reference:String(formData.get("payment_reference") ?? "").trim() || null };
-  const { data, error } = await supabase.from("society_employee_payroll").update({ ...patch, updated_at:new Date().toISOString() }).eq("id",id).eq("payment_status",current.payment_status).select("id,society_id").maybeSingle();
-  if (error || !data) throw new Error(error?.message ?? "Payroll not found or already paid.");
-  const { error: auditError } = await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"update_employee_payroll_"+status, entity_type:"society_employee_payroll", entity_id:id, details:{ society_id:data.society_id, payment_status:status } });
-  if (auditError) throw new Error("Payroll status updated, but audit logging failed: " + auditError.message);
+  const { error } = await supabase.rpc("transition_society_employee_payroll", {
+    p_payroll_id: id, p_status: status,
+    p_payment_date: status === "paid" ? payment_date : null,
+    p_payment_reference: payment_reference || null, p_actor: user.id
+  });
+  if (error) throw new Error(error.message);
   revalidatePath("/admin/operations");
 }
 
