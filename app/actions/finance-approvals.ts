@@ -54,7 +54,7 @@ export async function createIncomeEntry(formData: FormData) {
 }
 
 export async function createSocietySubscription(formData: FormData) {
-  const { supabase, user } = await requireSuperAdmin();
+  const { supabase } = await requireSuperAdmin();
   const society_id = String(formData.get("society_id") ?? "");
   const plan_name = String(formData.get("plan_name") ?? "").trim();
   const billing_cycle = String(formData.get("billing_cycle") ?? "annual");
