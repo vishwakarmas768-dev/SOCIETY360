@@ -194,3 +194,16 @@ export async function updateEmployeePayrollStatus(formData: FormData) {
   await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"update_employee_payroll_"+status, entity_type:"society_employee_payroll", entity_id:id, details:{ society_id:data.society_id, payment_status:status } });
   revalidatePath("/admin/operations");
 }
+
+export async function generateOverdueMaintenanceReminders() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("Please sign in again.");
+  const { data: role } = await supabase.from("user_roles").select("role").eq("user_id", user.id).eq("role", "platform_super_admin").maybeSingle();
+  if (!role) throw new Error("Platform Super Admin permission required.");
+  const { data, error } = await supabase.rpc("generate_overdue_maintenance_reminders");
+  if (error) throw new Error(error.message);
+  await supabase.from("audit_logs").insert({ actor_user_id:user.id, action:"generate_overdue_maintenance_reminders", entity_type:"maintenance_bills", details:{ notifications_created:Number(data ?? 0) } });
+  revalidatePath("/admin/operations");
+  revalidatePath("/portal");
+}
