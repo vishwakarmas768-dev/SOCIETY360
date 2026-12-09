@@ -76,7 +76,7 @@ export default function DashboardClient({ societies, societyDetails, userRows }:
               {navItems.filter((item) => item.group === group).map(({ label, icon: Icon }) => (
                 <button key={label} className={`nav-link ${active === label ? "active" : ""}`} onClick={() => { setActive(label); setMobileOpen(false); }}>
                   <Icon size={17}/><span>{label}</span>
-                  {label === "Service Requests" && <em>12</em>}
+                  
                 </button>
               ))}
             </div>
@@ -118,7 +118,7 @@ export default function DashboardClient({ societies, societyDetails, userRows }:
             </section>
           ) : (
           <>
-          <div className="welcome-row"><div><div className="eyebrow"><span className="live-dot"/> LIVE PLATFORM OVERVIEW</div><h1>Welcome, Super Admin</h1><p>Live society records from your Society 360° workspace.</p></div><button className="date-button"><CalendarDays size={16}/> 07 December 2026 <ChevronDown size={14}/></button></div>
+          <div className="welcome-row"><div><div className="eyebrow"><span className="live-dot"/> LIVE PLATFORM OVERVIEW</div><h1>Welcome, Super Admin</h1><p>Live society records from your Society 360° workspace.</p></div><button className="date-button"><CalendarDays size={16}/> {new Intl.DateTimeFormat("en-IN", { day: "2-digit", month: "long", year: "numeric" }).format(new Date())} <ChevronDown size={14}/></button></div>
 
           <div className="stat-grid">
             {[
@@ -130,9 +130,11 @@ export default function DashboardClient({ societies, societyDetails, userRows }:
           </div>
 
           <div className="section-grid">
-            <article className="panel performance-panel"><div className="panel-heading"><div><h2>Platform activity</h2><p>Activity trend chart will be enabled as operating data grows</p></div><button className="select-button">Last 6 months <ChevronDown size={14}/></button></div>
-              <div className="chart-legend"><span><i className="legend-navy"/> Societies onboarded (sample)</span><span><i className="legend-teal"/> Active members (×100)</span></div>
-              <div className="chart-wrap"><div className="y-labels"><span>40</span><span>30</span><span>20</span><span>10</span><span>0</span></div><div className="chart-main"><div className="grid-lines"><i/><i/><i/><i/><i/></div><svg viewBox="0 0 620 190" preserveAspectRatio="none" role="img" aria-label="Illustrative platform growth chart"><defs><linearGradient id="areaN" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#17345f" stopOpacity=".16"/><stop offset="100%" stopColor="#17345f" stopOpacity="0"/></linearGradient><linearGradient id="areaT" x1="0" x2="0" y1="0" y2="1"><stop offset="0%" stopColor="#13a89a" stopOpacity=".14"/><stop offset="100%" stopColor="#13a89a" stopOpacity="0"/></linearGradient></defs><path d="M0 145 C55 138 70 126 124 130 S205 104 248 111 S326 80 372 89 S450 58 496 68 S570 35 620 28 L620 190 L0 190Z" fill="url(#areaN)"/><path d="M0 160 C58 154 79 143 124 149 S202 130 248 137 S322 119 372 124 S445 100 496 108 S570 83 620 76 L620 190 L0 190Z" fill="url(#areaT)"/><path d="M0 145 C55 138 70 126 124 130 S205 104 248 111 S326 80 372 89 S450 58 496 68 S570 35 620 28" fill="none" stroke="#17345f" strokeWidth="3" vectorEffect="non-scaling-stroke"/><path d="M0 160 C58 154 79 143 124 149 S202 130 248 137 S322 119 372 124 S445 100 496 108 S570 83 620 76" fill="none" stroke="#13a89a" strokeWidth="3" vectorEffect="non-scaling-stroke"/><circle cx="496" cy="68" r="4.5" fill="#17345f" stroke="white" strokeWidth="2"/><circle cx="496" cy="108" r="4.5" fill="#13a89a" stroke="white" strokeWidth="2"/></svg><div className="x-labels"><span>Jul</span><span>Aug</span><span>Sep</span><span>Oct</span><span>Nov</span><span>Dec</span></div></div></div>
+            <article className="panel performance-panel" style={{minHeight:280,display:"flex",flexDirection:"column",justifyContent:"center",padding:28}}>
+              <div className="eyebrow"><span className="live-dot"/> LIVE REPORTING</div>
+              <h2 style={{marginTop:14}}>Platform activity</h2>
+              <p style={{color:"#64748b",marginTop:8,lineHeight:1.6}}>Activity trends will appear here once verified operational events and member activity are being recorded. No sample figures are displayed as live data.</p>
+              <div style={{marginTop:20,padding:16,border:"1px solid #e2e8f0",borderRadius:10,background:"#f8fafc",color:"#64748b",fontSize:13}}>Live activity analytics are being connected.</div>
             </article>
             <article className="panel distribution-panel"><div className="panel-heading"><div><h2>Society status</h2><p>Current portfolio breakdown</p></div><button className="more-button" aria-label="More options"><MoreHorizontal size={19}/></button></div><div className="donut-area"><div className="donut" style={{ background: `conic-gradient(#173b65 0 ${activePct}%, #15aa9b ${activePct}% ${activePct + onboardingPct}%, #eab15b ${activePct + onboardingPct}% 100%)` }}><div className="donut-inner"><b>{societies.length}</b><span>Total societies</span></div></div></div><div className="status-list"><div><span><i className="status-dot active-dot"/>Active</span><b>{activeCount}</b></div><div><span><i className="status-dot onboarding-dot"/>Onboarding</span><b>{onboardingCount}</b></div><div><span><i className="status-dot review-dot"/>Suspended / Archived</span><b>{otherCount}</b></div></div></article>
           </div>
