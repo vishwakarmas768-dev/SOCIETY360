@@ -33,9 +33,9 @@ export async function createSocietyUserAction(_prev: UserActionState, form: Form
   const phone = val(form,"phone");
   const societyId = val(form,"society_id");
   const role = val(form,"role");
-  if (!email || !/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(email) || !fullName || !societyId || !["society_admin","committee_member","member"].includes(role))
+  if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !fullName || !societyId || !["society_admin","committee_member","member"].includes(role))
     return { error: "Please provide a name, valid email, society and role." };
-  if (phone && !/^[6-9]\\d{9}$/.test(phone))
+  if (phone && !/^[6-9]\d{9}$/.test(phone))
     return { error: "Please enter a valid 10-digit Indian mobile number." };
   try {
     const admin = adminClient();
